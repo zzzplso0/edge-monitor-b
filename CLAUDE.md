@@ -32,11 +32,12 @@ edgemon/
 ├── src/            백엔드(Spring Boot 앱 1개). 도메인별 패키지
 │   └── main/java/com/edgemon/edgemon/
 │       ├── device/      장비 등록, API Key, 상태(ONLINE/OFFLINE)
+│       ├── reading/     Reading 엔티티·Repository (ingest와 inference가 공유)
 │       ├── ingest/      DeviceIngestService, 수신 컨트롤러
-│       ├── inference/   모델 서버 클라이언트, PENDING 재처리
+│       ├── inference/   모델 서버 클라이언트, PENDING 재처리, Prediction
 │       ├── alert/       알림 저장, WebSocket 푸시
 │       ├── admin/       관리 API
-│       └── common/      보안, 예외 처리, 설정
+│       └── common/      보안, 예외 처리, 설정, 공통 엔티티(created_at)
 ├── inference/      FastAPI + scikit-learn(IsolationForest)
 ├── fake-device/    장비 시뮬레이터 (Python, asyncio + httpx)
 ├── dashboard/      정적 HTML/JS
@@ -49,20 +50,22 @@ edgemon/
 **새 코드 위치**
 - 새 수신 방식(MQTT/TCP 등)은 `ingest/`에 둔다.
 - 보안 필터, 예외 처리, 설정은 `common/`에 둔다.
+- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용).
+- 도메인 패키지 안은 하위 패키지(`entity/`, `repository/`)로 나누지 않고 평평하게 둔다.
 
 ### 설계 원칙
-1. **저장이 먼저, 판단은 나중.** 수신하면 먼저 `readings`에 `PENDING`으로 저장한다. 추론이 실패해도 원본은 남는다.
-2. **장비는 재전송, 서버는 중복 제거.** `readings`의 `UNIQUE(device_id, seq)`로 멱등성을 보장한다. 중복이면 에러가 아니라 200으로 응답한다.
+1. **저장이 먼저, 판단은 나중.** 수신하면 먼저 `tb_readings`에 `PENDING`으로 저장한다. 추론이 실패해도 원본은 남는다.
+2. **장비는 재전송, 서버는 중복 제거.** `tb_readings`의 `UNIQUE(device_id, seq)`로 멱등성을 보장한다. 중복이면 에러가 아니라 200으로 응답한다.
 3. **모델 서버 장애가 수신을 막지 않는다.** 추론 실패는 `PENDING` 유지 → 스케줄러 재처리 → 한도 초과 시 `FAILED` + 알림.
 4. **수신 방식과 처리 로직을 분리한다.** 모든 수신부(HTTP, 나중에 MQTT/TCP)는 `DeviceIngestService`를 호출한다.
-5. **모델 교체가 백엔드에 영향을 주지 않는다.** 추론 응답에 `modelVersion`을 포함하고 `predictions`에 저장한다.
+5. **모델 교체가 백엔드에 영향을 주지 않는다.** 추론 응답에 `modelVersion`을 포함하고 `tb_predictions`에 저장한다.
 
 ### 데이터 흐름
 1. 장비가 `POST /api/devices/{deviceId}/readings` 전송 (`X-API-KEY` 헤더, body: `seq`, `measuredAt`, `vibration`, `current`)
-2. 인증 → 검증 → `devices.last_seen_at` 갱신 → `readings` 저장(`PENDING`). 중복이면 200
-3. 같은 요청 안에서 FastAPI `POST /predict`를 동기 호출 → 성공 시 `predictions` 저장, `DONE`. 실패 시 `PENDING` 유지
+2. 인증 → 검증 → `tb_devices.last_seen_at` 갱신 → `tb_readings` 저장(`PENDING`). 중복이면 200
+3. 같은 요청 안에서 FastAPI `POST /predict`를 동기 호출 → 성공 시 `tb_predictions` 저장, `DONE`. 실패 시 `PENDING` 유지
 4. 스케줄러가 `PENDING` 재처리, 재시도 한도 초과 시 `FAILED` + 알림
-5. 이상 판정 시 `alerts` 저장 + WebSocket `/topic/alerts` 푸시
+5. 이상 판정 시 `tb_alerts` 저장 + WebSocket `/topic/alerts` 푸시
 6. 1분 이상 무응답 장비는 `OFFLINE` + 알림
 
 ### fake-device 모드
@@ -71,7 +74,7 @@ edgemon/
 | 모드    | 동작                                                             | 검증 대상                                |
 |---------|------------------------------------------------------------------|------------------------------------------|
 | normal  | 정상 범위 값을 1초마다 전송                                      | 기본 수신·저장·추론 흐름                 |
-| anomaly | 가끔(약 5%) 튀는 값을 섞어 전송                                  | 이상 판정 → alerts 저장 → WebSocket 알림 |
+| anomaly | 가끔(약 5%) 튀는 값을 섞어 전송                                  | 이상 판정 → tb_alerts 저장 → WebSocket 알림 |
 | flaky   | 일정 확률(약 20%)로 전송 실패, 버퍼에 쌓았다가 같은 seq로 재전송 | `(device_id, seq)` 중복 제거, 유실 없음  |
 | offline | 일정 시간(약 90초) 전송 중단 후 재개                             | OFFLINE 전환·알림, 재개 시 ONLINE 복귀   |
 
@@ -113,6 +116,7 @@ Spring Boot 4는 자동 설정이 모듈 단위로 나뉘어 3.x 예제와 스�
 ### 코드 규칙
 - 요청·응답 DTO는 `record`로 작성한다.
 - Flyway 파일명은 `V{번호}__{설명}.sql`. 로컬 시드 데이터는 `db/seed`에 `R__{설명}.sql`로 둔다(local 프로파일에서만 적용).
+- 테이블명은 `tb_` 접두사를 붙인다(예: `tb_readings`). 엔티티의 `@Table(name = ...)`도 같은 이름을 쓴다.
 - 외부 호출(모델 서버)은 반드시 타임아웃을 설정한다.
 - 비즈니스 지표는 Micrometer로 등록한다: `readings_received_total`, `readings_duplicate_total`, `inference_latency_seconds`, `inference_pending_backlog`, `alerts_total{type}`, `devices_online`.
 - 가상 스레드를 켰을 때를 대비해 `synchronized` 대신 `ReentrantLock`을 쓴다.
