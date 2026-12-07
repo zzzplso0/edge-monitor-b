@@ -13,3 +13,8 @@ spring:
   flyway:
     locations:
       - classpath:db/migration
+
+edgemon:
+  inference:
+    timeout: 2s
+    first-retry-delay: 10s
