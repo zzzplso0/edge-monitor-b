@@ -14,6 +14,12 @@ spring:
     locations:
       - classpath:db/migration
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, prometheus
+
 edgemon:
   inference:
     timeout: 2s
