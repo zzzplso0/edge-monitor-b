@@ -11,6 +11,11 @@ spring:
     locations:
       - classpath:db/migration
       - classpath:db/seed
+  docker:
+    compose:
+      lifecycle-management: start-only
+      start:
+        skip: never
 
 logging:
   level:
