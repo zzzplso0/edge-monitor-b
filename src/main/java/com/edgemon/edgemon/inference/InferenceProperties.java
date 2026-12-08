@@ -6,7 +6,9 @@ import java.time.Duration;
 
 @ConfigurationProperties("edgemon.inference")
 public record InferenceProperties(
-        Duration timeout,
+        String baseUrl,
+        Duration connectTimeout,
+        Duration readTimeout,
         Duration firstRetryDelay
 ) {
 }
