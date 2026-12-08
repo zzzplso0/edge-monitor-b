@@ -87,7 +87,7 @@ edgemon/
 - **backend:** Java 21, Spring Boot 4.x, Gradle(Groovy), Spring Data JPA, MySQL, Flyway, Actuator + Prometheus(Micrometer), Testcontainers, WireMock
   - Spring Security: Phase 1에서 장비 API Key 인증, Phase 2에서 관리자 JWT
   - Phase 2에서 추가: WebSocket(STOMP), Redis(Refresh 저장, JWT 블랙리스트)
-  - 서킷브레이커: Resilience4j(`resilience4j-spring-boot4` 2.4.0). 재시도는 Spring Framework 7 기본 기능과 비교 후 결정
+  - 서킷브레이커: Resilience4j(`resilience4j-spring-boot4` 2.4.0). 요청 경로에서는 재시도하지 않고 PENDING 재처리 스케줄러로 일원화(ADR 0004)
 - **inference:** Python, FastAPI, scikit-learn
 - **fake-device:** Python, asyncio, httpx
 - **infra:** Docker Compose, Redis(Phase 2), nginx, Prometheus, Grafana, k6
