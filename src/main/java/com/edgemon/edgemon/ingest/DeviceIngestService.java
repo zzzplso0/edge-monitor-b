@@ -3,6 +3,7 @@ package com.edgemon.edgemon.ingest;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
 import com.edgemon.edgemon.inference.InferenceProperties;
+import com.edgemon.edgemon.inference.InferenceService;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class DeviceIngestService {
     private final DeviceRepository deviceRepository;
     private final ReadingRepository readingRepository;
     private final InferenceProperties inferenceProperties;
+    private final InferenceService inferenceService;
 
     public boolean ingest(Long deviceId, ReadingRequest readingRequest) {
         Instant now = Instant.now();
@@ -34,7 +36,6 @@ public class DeviceIngestService {
 
         try {
             readingRepository.save(reading);
-            return false;
         } catch (DataIntegrityViolationException e) {
             if (isDuplicateReading(e)) {
                 log.debug("Duplicate reading ignored: deviceId={}, seq={}", deviceId, reading.getSeq());
@@ -42,6 +43,9 @@ public class DeviceIngestService {
             }
             throw e;
         }
+
+        inferenceService.inferAndRecord(reading);
+        return false;
     }
 
     private boolean isDuplicateReading(DataIntegrityViolationException e) {
