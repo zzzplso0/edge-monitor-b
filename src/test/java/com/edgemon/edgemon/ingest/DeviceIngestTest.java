@@ -1,0 +1,184 @@
+package com.edgemon.edgemon.ingest;
+
+import com.edgemon.edgemon.TestcontainersConfiguration;
+import com.edgemon.edgemon.device.ApiKeyHasher;
+import com.edgemon.edgemon.device.Device;
+import com.edgemon.edgemon.device.DeviceRepository;
+import com.edgemon.edgemon.reading.Reading;
+import com.edgemon.edgemon.reading.ReadingRepository;
+import com.edgemon.edgemon.reading.ReadingStatus;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@ActiveProfiles("test")
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+@AutoConfigureMockMvc
+class DeviceIngestTest {
+
+    private static final String API_KEY_HEADER = "X-API-KEY";
+    private static final String DEVICE_CODE = "ingest-device";
+    private static final String API_KEY = "test-key-ingest-device";
+    private static final Instant MEASURED_AT = Instant.parse("2026-12-08T10:00:00Z");
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private DeviceRepository deviceRepository;
+
+    @Autowired
+    private ReadingRepository readingRepository;
+
+    @Autowired
+    private DeviceIngestService deviceIngestService;
+
+    private Long deviceId;
+
+    @BeforeEach
+    void setUp() {
+        deviceId = deviceRepository.save(new Device(DEVICE_CODE, ApiKeyHasher.hash(API_KEY))).getId();
+    }
+
+    @AfterEach
+    void tearDown() {
+        readingRepository.deleteAll();
+        deviceRepository.deleteAll();
+    }
+
+    @Test
+    @DisplayName("새 seq는 PENDING으로 저장되고, 첫 재시도 시각은 수신 시각 + 10초다")
+    void givenNewSeq_whenPostReading_thenSavedAsPending() throws Exception {
+        postReading(1L)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicate").value(false));
+
+        List<Reading> readings = readingRepository.findAll();
+        assertThat(readings).hasSize(1);
+        Reading reading = readings.getFirst();
+        assertThat(reading.getSeq()).isEqualTo(1L);
+        assertThat(reading.getMeasuredAt()).isEqualTo(MEASURED_AT);
+        assertThat(reading.getVibration()).isEqualTo(0.31);
+        assertThat(reading.getCurrentValue()).isEqualTo(4.2);
+        assertThat(reading.getStatus()).isEqualTo(ReadingStatus.PENDING);
+        assertThat(reading.getRetryCount()).isZero();
+        assertThat(reading.getNextRetryAt()).isEqualTo(reading.getReceivedAt().plus(Duration.ofSeconds(10)));
+    }
+
+    @Test
+    @DisplayName("같은 seq를 두 번 보내면 둘 다 200이고, 두 번째는 중복으로 응답하며 한 건만 저장된다")
+    void givenSameSeqTwice_whenPostReading_thenSecondIsDuplicateAndSavedOnce() throws Exception {
+        postReading(1L)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicate").value(false));
+
+        postReading(1L)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicate").value(true));
+
+        assertThat(readingRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("같은 seq를 동시에 보내도 예외 없이 한 건만 저장된다")
+    void givenSameSeqConcurrently_whenIngest_thenOnlyOneSavedWithoutException() throws Exception {
+        int threadCount = 10;
+        ReadingRequest request = new ReadingRequest(1L, MEASURED_AT, 0.31, 4.2);
+        CountDownLatch startGate = new CountDownLatch(1);
+
+        List<Future<Boolean>> futures = new ArrayList<>();
+        try (ExecutorService executor = Executors.newFixedThreadPool(threadCount)) {
+            for (int i = 0; i < threadCount; i++) {
+                Callable<Boolean> task = () -> {
+                    startGate.await();
+                    return deviceIngestService.ingest(deviceId, request);
+                };
+                futures.add(executor.submit(task));
+            }
+            startGate.countDown();
+        }
+
+        int saved = 0;
+        int duplicates = 0;
+        for (Future<Boolean> future : futures) {
+            if (future.get()) {
+                duplicates++;
+            } else {
+                saved++;
+            }
+        }
+        assertThat(saved).isEqualTo(1);
+        assertThat(duplicates).isEqualTo(threadCount - 1);
+        assertThat(readingRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("중복 요청이어도 장비의 마지막 수신 시각은 갱신된다")
+    void givenDuplicateSeq_whenPostReading_thenLastSeenAtUpdated() throws Exception {
+        postReading(1L).andExpect(status().isOk());
+        deviceRepository.updateLastSeenAt(deviceId, Instant.EPOCH);
+
+        postReading(1L)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.duplicate").value(true));
+
+        Device device = deviceRepository.findById(deviceId).orElseThrow();
+        assertThat(device.getLastSeenAt()).isAfter(Instant.EPOCH);
+    }
+
+    @Test
+    @DisplayName("필수 필드가 빠지면 400이고 저장되지 않는다")
+    void givenMissingField_whenPostReading_thenBadRequestAndNotSaved() throws Exception {
+        mockMvc.perform(post("/api/devices/" + DEVICE_CODE + "/readings")
+                        .header(API_KEY_HEADER, API_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"seq": 1, "measuredAt": "2026-12-08T10:00:00Z", "current": 4.2}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        assertThat(readingRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("seq가 음수면 400이다")
+    void givenNegativeSeq_whenPostReading_thenBadRequest() throws Exception {
+        postReading(-1L).andExpect(status().isBadRequest());
+
+        assertThat(readingRepository.count()).isZero();
+    }
+
+    private ResultActions postReading(Long seq) throws Exception {
+        return mockMvc.perform(post("/api/devices/" + DEVICE_CODE + "/readings")
+                .header(API_KEY_HEADER, API_KEY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"seq": %d, "measuredAt": "2026-12-08T10:00:00Z", "vibration": 0.31, "current": 4.2}
+                        """.formatted(seq)));
+    }
+}
