@@ -4,6 +4,7 @@ import com.edgemon.edgemon.TestcontainersConfiguration;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
+import com.edgemon.edgemon.reading.ReadingRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -12,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -35,6 +37,9 @@ class DeviceApiKeyAuthenticationTest {
     @Autowired
     private DeviceRepository deviceRepository;
 
+    @Autowired
+    private ReadingRepository readingRepository;
+
     @BeforeEach
     void setUp() {
         deviceRepository.save(new Device("device-a", ApiKeyHasher.hash(DEVICE_A_KEY)));
@@ -43,6 +48,7 @@ class DeviceApiKeyAuthenticationTest {
 
     @AfterEach
     void tearDown() {
+        readingRepository.deleteAll();
         deviceRepository.deleteAll();
     }
 
@@ -74,12 +80,16 @@ class DeviceApiKeyAuthenticationTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // TODO: 수신 컨트롤러를 추가하면 isOk()로 바꾼다. 지금은 보안을 통과해 매핑이 없어서 404다.
     @Test
-    @DisplayName("올바른 API Key면 보안을 통과한다")
-    void givenValidApiKey_whenPostReading_thenPassesSecurity() throws Exception {
-        mockMvc.perform(post("/api/devices/device-a/readings").header(API_KEY_HEADER, DEVICE_A_KEY))
-                .andExpect(status().isNotFound());
+    @DisplayName("올바른 API Key면 200")
+    void givenValidApiKey_whenPostReading_thenOk() throws Exception {
+        mockMvc.perform(post("/api/devices/device-a/readings")
+                        .header(API_KEY_HEADER, DEVICE_A_KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"seq": 1, "measuredAt": "2026-12-08T10:00:00Z", "vibration": 0.31, "current": 4.2}
+                                """))
+                .andExpect(status().isOk());
     }
 
     @Test
