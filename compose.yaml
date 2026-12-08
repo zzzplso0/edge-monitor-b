@@ -19,6 +19,20 @@ services:
       retries: 10
       start_period: 30s
 
+  inference:
+    build: ./inference
+    image: edgemon-inference
+    container_name: edgemon-inference
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
 volumes:
   edgemon-mysql-data:
     name: edgemon-mysql-data
