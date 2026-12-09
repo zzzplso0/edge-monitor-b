@@ -39,3 +39,10 @@ edgemon:
     connect-timeout: 500ms
     first-retry-delay: 10s
     base-url: http://localhost:8000
+  reprocess:
+    enabled: true
+    interval: 5s    # 이전 실행이 끝나고 5초 뒤 다시 실행.
+    batch-size: 100
+    max-retries: 5  # 스케줄러 재시도 한도. 넘으면 FAILED + 알림.
+    base-delay: 10s # 첫 실패 후 대기 시간. 이후 2배씩.
+    max-delay: 5m   # 대기 시간 상한.
