@@ -5,9 +5,10 @@
 # 준비: DB 이름·계정·비밀번호를 채운다
 cp .env.example .env
 
-# 전체 실행: MySQL, 모델 서버, 백엔드, fake-device(normal)
+# 전체 실행: MySQL, 모델 서버, 백엔드, fake-device(normal), 대시보드
 docker compose --profile full up -d --build
 docker compose logs -f fake-device
+# 실시간 알림 대시보드: http://localhost:3000
 
 # 재현 1) 전송 실패·재전송: fake-device를 flaky 모드로 교체 (원래대로는 FAKE_DEVICE_MODE 없이 같은 명령)
 FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device
@@ -16,7 +17,7 @@ FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device
 docker compose stop inference
 docker compose start inference
 
-# 재현 3) 이상 값: 약 5% 확률로 튀는 진동 값을 섞어 보내고, 이상 판정마다 tb_alerts에 ANOMALY 알림이 쌓인다
+# 재현 3) 이상 값: 약 5% 확률로 튀는 진동 값을 섞어 보내고, 이상 판정마다 tb_alerts에 ANOMALY 알림이 쌓이고 대시보드에 바로 뜬다
 FAKE_DEVICE_MODE=anomaly docker compose --profile full up -d fake-device
 
 # 종료: 데이터는 볼륨에 남는다

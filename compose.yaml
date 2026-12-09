@@ -69,6 +69,19 @@ services:
     volumes:
       - edgemon-fake-device-state:/state
 
+  dashboard:
+    image: nginx:1.27-alpine
+    container_name: edgemon-dashboard
+    profiles: [ full ]
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "3000:80"
+    volumes:
+      - ./dashboard:/usr/share/nginx/html:ro
+      - ./infra/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+
 volumes:
   edgemon-mysql-data:
     name: edgemon-mysql-data

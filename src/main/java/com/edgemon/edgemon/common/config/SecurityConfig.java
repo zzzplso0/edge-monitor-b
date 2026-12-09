@@ -26,6 +26,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/actuator/prometheus").permitAll()
                 .requestMatchers("/error").permitAll()
+                .requestMatchers("/ws").permitAll()
 
                 .requestMatchers(HttpMethod.POST, "/api/devices/{deviceCode}/readings").hasRole("DEVICE")
                 .anyRequest().denyAll())

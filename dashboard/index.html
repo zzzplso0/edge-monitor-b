@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>edgemon 알림</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
+    h1 { font-size: 1.4rem; margin-bottom: .3rem; }
+    #status { font-size: .9rem; margin-bottom: 1rem; }
+    .on { color: #1a7f37; } .off { color: #cf222e; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+    th, td { border-bottom: 1px solid #ddd; padding: .4rem .6rem; text-align: left; }
+    th { background: #f6f8fa; }
+    .ANOMALY { color: #9a6700; font-weight: 600; }
+    .INFERENCE_FAILED, .DEVICE_OFFLINE { color: #cf222e; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <h1>edgemon 실시간 알림</h1>
+  <div id="status" class="off">연결 중…</div>
+  <table>
+    <thead><tr><th>시각</th><th>유형</th><th>장비</th><th>메시지</th></tr></thead>
+    <tbody id="alerts"></tbody>
+  </table>
+
+  <script>
+    // 외부 라이브러리 없이 STOMP 프레임을 직접 주고받는다. 구독만 하므로 CONNECT, SUBSCRIBE, MESSAGE면 충분하다.
+    const MAX_ROWS = 100;
+    const NULL = "\u0000"; // STOMP 프레임 끝 표시
+    const statusEl = document.getElementById("status");
+    const tbody = document.getElementById("alerts");
+
+    // STOMP 프레임: "명령\n헤더:값\n...\n\n본문\0"
+    function frame(command, headers) {
+      const lines = Object.entries(headers).map(([k, v]) => `${k}:${v}`);
+      return [command, ...lines, "", ""].join("\n") + NULL;
+    }
+
+    function setStatus(text, connected) {
+      statusEl.textContent = text;
+      statusEl.className = connected ? "on" : "off";
+    }
+
+    function addAlert(alert) {
+      const row = tbody.insertRow(0); // 최신 알림을 맨 위에
+      const cells = [new Date(alert.createdAt).toLocaleString(), alert.type, alert.deviceCode, alert.message];
+      cells.forEach(text => { row.insertCell().textContent = text; }); // textContent: HTML로 해석하지 않음(XSS 방지)
+      row.cells[1].className = alert.type;
+      while (tbody.rows.length > MAX_ROWS) tbody.deleteRow(-1);
+    }
+
+    function connect() {
+      const scheme = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${scheme}://${location.host}/ws`);
+
+      // 내장 simple broker는 하트비트를 보내지 않으므로 0,0으로 맞춘다.
+      ws.onopen = () => ws.send(frame("CONNECT", { "accept-version": "1.2", host: location.hostname, "heart-beat": "0,0" }));
+
+      ws.onmessage = event => {
+        const data = event.data;
+        const command = data.slice(0, data.indexOf("\n"));
+        if (command === "CONNECTED") {
+          setStatus("연결됨", true);
+          ws.send(frame("SUBSCRIBE", { id: "alerts", destination: "/topic/alerts" }));
+        } else if (command === "MESSAGE") {
+          const body = data.slice(data.indexOf("\n\n") + 2).replace(/\u0000$/, "");
+          addAlert(JSON.parse(body));
+        } else if (command === "ERROR") {
+          console.error(data);
+        }
+      };
+
+      // 서버 재시작·nginx 타임아웃 등으로 끊기면 3초 뒤 다시 연결. 끊긴 동안의 알림은 DB에만 남는다.
+      ws.onclose = () => {
+        setStatus("연결 끊김, 3초 뒤 재연결", false);
+        setTimeout(connect, 3000);
+      };
+    }
+
+    connect();
+  </script>
+</body>
+</html>

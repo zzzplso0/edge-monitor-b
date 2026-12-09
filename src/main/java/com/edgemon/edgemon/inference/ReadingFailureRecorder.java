@@ -1,7 +1,6 @@
 package com.edgemon.edgemon.inference;
 
-import com.edgemon.edgemon.alert.Alert;
-import com.edgemon.edgemon.alert.AlertRepository;
+import com.edgemon.edgemon.alert.AlertService;
 import com.edgemon.edgemon.alert.AlertType;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
@@ -17,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReadingFailureRecorder {
 
     private final ReadingRepository readingRepository;
-    private final AlertRepository alertRepository;
+    private final AlertService alertService;
 
     @Transactional
     public boolean markFailed(Long readingId, int failedCount) {
@@ -32,7 +31,7 @@ public class ReadingFailureRecorder {
         String message = "Inference failed after %d retries: readingId=%d, seq=%d"
                 .formatted(failedCount, readingId, reading.getSeq());
 
-        alertRepository.save(new Alert(AlertType.INFERENCE_FAILED, message, reading.getDevice(), reading));
+        alertService.create(AlertType.INFERENCE_FAILED, message, reading.getDevice(), reading);
 
         return true;
     }
