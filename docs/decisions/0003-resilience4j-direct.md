@@ -23,5 +23,5 @@ Spring Cloud(Gateway, OpenFeign 등)를 이미 쓰는 환경이었다면 추상�
 ## 결과
 - 서킷브레이커·재시도·타임아웃 설정을 `resilience4j.*` 설정으로 직접 다룬다.
 - Spring Boot BOM이 관리하지 않는 라이브러리라 버전(2.4.0)을 `build.gradle`에 직접 적고 관리한다.
-- 어노테이션(`@CircuitBreaker` 등)을 쓰려면 AOP(`spring-boot-starter-aspectj`)가 필요하다. 어노테이션과 코드 방식 중 무엇을 쓸지는 모델 서버 클라이언트를 구현할 때 정한다.
+- 어노테이션(`@CircuitBreaker` 등)을 쓰려면 AOP(`spring-boot-starter-aspectj`)가 필요하다. 모델 서버 클라이언트에서는 어노테이션(`@CircuitBreaker`) 방식을 쓰고 `spring-boot-starter-aspectj`를 추가한다. 비즈니스 코드와 장애 대응 코드를 분리하는 선언적 방식을 택했다. 대신 AOP 프록시라서 같은 클래스 안에서 호출하면 적용되지 않으므로(self-invocation), 서킷이 실제로 열리는지를 테스트로 검증한다. (2026-12-08 추가)
 - 재시도는 Spring Framework 7 기본 기능과 비교한 뒤 정한다(CLAUDE.md 기술 스택 참고).

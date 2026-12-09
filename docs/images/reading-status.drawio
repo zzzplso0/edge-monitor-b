@@ -1,0 +1,43 @@
+<mxfile host="drawio">
+  <diagram name="reading-status" id="reading-status">
+    <mxGraphModel dx="800" dy="400" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="start" value="" style="ellipse;html=1;fillColor=#000000;strokeColor=#000000;" vertex="1" parent="1">
+          <mxGeometry x="0" y="58" width="16" height="16" as="geometry" />
+        </mxCell>
+        <mxCell id="pending" value="&lt;b&gt;PENDING&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=12;arcSize=40;" vertex="1" parent="1">
+          <mxGeometry x="70" y="44" width="110" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="done" value="&lt;b&gt;DONE&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=12;arcSize=40;" vertex="1" parent="1">
+          <mxGeometry x="350" y="44" width="110" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="failed" value="&lt;b&gt;FAILED&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;+ INFERENCE_FAILED 알림&lt;/font&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;fontSize=12;arcSize=40;" vertex="1" parent="1">
+          <mxGeometry x="350" y="130" width="150" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="t0" value="수신" style="endArrow=block;html=1;rounded=0;fontSize=10;labelBackgroundColor=#ffffff;verticalAlign=bottom;" edge="1" parent="1" source="start" target="pending">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t1" value="판정 성공&lt;br&gt;(요청 경로 또는 스케줄러)" style="endArrow=block;html=1;rounded=0;fontSize=10;labelBackgroundColor=#ffffff;verticalAlign=bottom;" edge="1" parent="1" source="pending" target="done">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t2" value="재시도 실패: retry_count + 1, next_retry_at 연기" style="endArrow=block;html=1;rounded=1;edgeStyle=orthogonalEdgeStyle;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.25;exitY=0;exitDx=0;exitDy=0;entryX=0.75;entryY=0;entryDx=0;entryDy=0;verticalAlign=bottom;" edge="1" parent="1" source="pending" target="pending">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="97" y="16" />
+              <mxPoint x="153" y="16" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="t3" value="재시도 5회 실패" style="endArrow=block;html=1;rounded=1;edgeStyle=orthogonalEdgeStyle;fontSize=10;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="pending" target="failed">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="125" y="152" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

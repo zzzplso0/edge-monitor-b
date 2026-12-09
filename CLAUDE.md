@@ -16,13 +16,16 @@
 
 ## 2. 빌드·테스트·실행 명령
 ```bash
-docker compose up -d mysql          # 로컬 개발: DB만 실행
-./gradlew bootRun                   # 백엔드 실행
-./gradlew test                      # 테스트
-docker compose up -d                # 전체 실행
-docker compose stop inference       # 모델 서버 장애 재현
-docker compose start inference      # 복구 → PENDING 재처리 확인
+docker compose up -d mysql                                               # 로컬 개발: DB만 실행
+./gradlew bootRun                                                        # 백엔드 실행 (mysql, inference 자동 시작)
+./gradlew test                                                           # 테스트
+docker compose --profile full up -d --build                              # 전체 실행 (app, fake-device 포함)
+FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device   # fake-device를 flaky 모드로 교체
+docker compose stop inference                                            # 모델 서버 장애 재현
+docker compose start inference                                           # 복구 → PENDING 재처리 확인
 ```
+- `app`, `fake-device`는 compose 프로필 `full`에만 속한다. `bootRun`(Spring Boot Docker Compose 연동)은 프로필 없는 서비스(mysql, inference)만 올리므로 로컬 앱과 포트가 겹치지 않는다.
+- fake-device의 seq 파일은 볼륨 `edgemon-fake-device-state`에 저장된다. DB 볼륨은 두고 이 볼륨만 지우면 seq가 1부터 다시 시작해 새 데이터가 중복으로 버려진다.
 
 ## 3. 구조와 새 코드 위치
 모노레포 구조. 백엔드는 저장소 루트의 Gradle 프로젝트이고, 나머지 모듈은 최상위 폴더로 둔다.
@@ -32,11 +35,12 @@ edgemon/
 ├── src/            백엔드(Spring Boot 앱 1개). 도메인별 패키지
 │   └── main/java/com/edgemon/edgemon/
 │       ├── device/      장비 등록, API Key, 상태(ONLINE/OFFLINE)
+│       ├── reading/     Reading 엔티티·Repository (ingest와 inference가 공유)
 │       ├── ingest/      DeviceIngestService, 수신 컨트롤러
-│       ├── inference/   모델 서버 클라이언트, PENDING 재처리
+│       ├── inference/   모델 서버 클라이언트, PENDING 재처리, Prediction
 │       ├── alert/       알림 저장, WebSocket 푸시
 │       ├── admin/       관리 API
-│       └── common/      보안, 예외 처리, 설정
+│       └── common/      보안, 예외 처리, 설정, 공통 엔티티(created_at)
 ├── inference/      FastAPI + scikit-learn(IsolationForest)
 ├── fake-device/    장비 시뮬레이터 (Python, asyncio + httpx)
 ├── dashboard/      정적 HTML/JS
@@ -49,20 +53,22 @@ edgemon/
 **새 코드 위치**
 - 새 수신 방식(MQTT/TCP 등)은 `ingest/`에 둔다.
 - 보안 필터, 예외 처리, 설정은 `common/`에 둔다.
+- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다.
+- 도메인 패키지 안은 하위 패키지(`entity/`, `repository/`)로 나누지 않고 평평하게 둔다.
 
 ### 설계 원칙
-1. **저장이 먼저, 판단은 나중.** 수신하면 먼저 `readings`에 `PENDING`으로 저장한다. 추론이 실패해도 원본은 남는다.
-2. **장비는 재전송, 서버는 중복 제거.** `readings`의 `UNIQUE(device_id, seq)`로 멱등성을 보장한다. 중복이면 에러가 아니라 200으로 응답한다.
+1. **저장이 먼저, 판단은 나중.** 수신하면 먼저 `tb_readings`에 `PENDING`으로 저장한다. 추론이 실패해도 원본은 남는다.
+2. **장비는 재전송, 서버는 중복 제거.** `tb_readings`의 `UNIQUE(device_id, seq)`로 멱등성을 보장한다. 중복이면 에러가 아니라 200으로 응답한다.
 3. **모델 서버 장애가 수신을 막지 않는다.** 추론 실패는 `PENDING` 유지 → 스케줄러 재처리 → 한도 초과 시 `FAILED` + 알림.
 4. **수신 방식과 처리 로직을 분리한다.** 모든 수신부(HTTP, 나중에 MQTT/TCP)는 `DeviceIngestService`를 호출한다.
-5. **모델 교체가 백엔드에 영향을 주지 않는다.** 추론 응답에 `modelVersion`을 포함하고 `predictions`에 저장한다.
+5. **모델 교체가 백엔드에 영향을 주지 않는다.** 추론 응답에 `modelVersion`을 포함하고 `tb_predictions`에 저장한다.
 
 ### 데이터 흐름
 1. 장비가 `POST /api/devices/{deviceId}/readings` 전송 (`X-API-KEY` 헤더, body: `seq`, `measuredAt`, `vibration`, `current`)
-2. 인증 → 검증 → `devices.last_seen_at` 갱신 → `readings` 저장(`PENDING`). 중복이면 200
-3. 같은 요청 안에서 FastAPI `POST /predict`를 동기 호출 → 성공 시 `predictions` 저장, `DONE`. 실패 시 `PENDING` 유지
+2. 인증 → 검증 → `tb_devices.last_seen_at` 갱신 → `tb_readings` 저장(`PENDING`). 중복이면 200
+3. 같은 요청 안에서 FastAPI `POST /predict`를 동기 호출 → 성공 시 `tb_predictions` 저장, `DONE`. 실패 시 `PENDING` 유지
 4. 스케줄러가 `PENDING` 재처리, 재시도 한도 초과 시 `FAILED` + 알림
-5. 이상 판정 시 `alerts` 저장 + WebSocket `/topic/alerts` 푸시
+5. 이상 판정 시 `tb_alerts` 저장 + WebSocket `/topic/alerts` 푸시
 6. 1분 이상 무응답 장비는 `OFFLINE` + 알림
 
 ### fake-device 모드
@@ -71,7 +77,7 @@ edgemon/
 | 모드    | 동작                                                             | 검증 대상                                |
 |---------|------------------------------------------------------------------|------------------------------------------|
 | normal  | 정상 범위 값을 1초마다 전송                                      | 기본 수신·저장·추론 흐름                 |
-| anomaly | 가끔(약 5%) 튀는 값을 섞어 전송                                  | 이상 판정 → alerts 저장 → WebSocket 알림 |
+| anomaly | 가끔(약 5%) 튀는 값을 섞어 전송                                  | 이상 판정 → tb_alerts 저장 → WebSocket 알림 |
 | flaky   | 일정 확률(약 20%)로 전송 실패, 버퍼에 쌓았다가 같은 seq로 재전송 | `(device_id, seq)` 중복 제거, 유실 없음  |
 | offline | 일정 시간(약 90초) 전송 중단 후 재개                             | OFFLINE 전환·알림, 재개 시 ONLINE 복귀   |
 
@@ -84,7 +90,7 @@ edgemon/
 - **backend:** Java 21, Spring Boot 4.x, Gradle(Groovy), Spring Data JPA, MySQL, Flyway, Actuator + Prometheus(Micrometer), Testcontainers, WireMock
   - Spring Security: Phase 1에서 장비 API Key 인증, Phase 2에서 관리자 JWT
   - Phase 2에서 추가: WebSocket(STOMP), Redis(Refresh 저장, JWT 블랙리스트)
-  - 서킷브레이커: Resilience4j(`resilience4j-spring-boot4` 2.4.0). 재시도는 Spring Framework 7 기본 기능과 비교 후 결정
+  - 서킷브레이커: Resilience4j(`resilience4j-spring-boot4` 2.4.0). 요청 경로에서는 재시도하지 않고 PENDING 재처리 스케줄러로 일원화(ADR 0004)
 - **inference:** Python, FastAPI, scikit-learn
 - **fake-device:** Python, asyncio, httpx
 - **infra:** Docker Compose, Redis(Phase 2), nginx, Prometheus, Grafana, k6
@@ -113,6 +119,7 @@ Spring Boot 4는 자동 설정이 모듈 단위로 나뉘어 3.x 예제와 스�
 ### 코드 규칙
 - 요청·응답 DTO는 `record`로 작성한다.
 - Flyway 파일명은 `V{번호}__{설명}.sql`. 로컬 시드 데이터는 `db/seed`에 `R__{설명}.sql`로 둔다(local 프로파일에서만 적용).
+- 테이블명은 `tb_` 접두사를 붙인다(예: `tb_readings`). 엔티티의 `@Table(name = ...)`도 같은 이름을 쓴다.
 - 외부 호출(모델 서버)은 반드시 타임아웃을 설정한다.
 - 비즈니스 지표는 Micrometer로 등록한다: `readings_received_total`, `readings_duplicate_total`, `inference_latency_seconds`, `inference_pending_backlog`, `alerts_total{type}`, `devices_online`.
 - 가상 스레드를 켰을 때를 대비해 `synchronized` 대신 `ReentrantLock`을 쓴다.
@@ -135,3 +142,9 @@ Spring Boot 4는 자동 설정이 모듈 단위로 나뉘어 3.x 예제와 스�
 - 기술을 고르거나 설계를 바꾸면 `docs/decisions/NNNN-제목.md`로 새 파일을 추가한다: 배경, 결정, 검토한 대안, 결과.
 - 막혔다가 해결한 문제는 `docs/troubleshooting.md`에 기록한다: 증상, 원인, 해결.
 - 측정 결과는 `docs/performance.md`에 측정 환경(로컬 사양, k6 실행 위치)과 함께 적는다. 측정하지 않은 수치는 쓰지 않는다.
+
+### PR 작성
+- `.github/PULL_REQUEST_TEMPLATE.md` 형식을 따른다.
+- 한 눈에 읽히게 핵심만 쓴다. 변경 사항은 한 줄짜리 항목 6개 이내로, "무엇을 했는지"만 적는다.
+- 설계 이유, 대안 비교, 상세 검증 수치는 PR에 쓰지 않는다. 필요하면 `docs/decisions/` 등 문서 링크로 대신한다.
+- 참고 사항에는 리뷰어가 알아야 할 것(실행한 테스트, 주의할 점)만 1~2줄로 적는다.

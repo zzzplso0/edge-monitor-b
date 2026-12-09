@@ -6,3 +6,11 @@ spring:
 logging:
   level:
     org.hibernate.SQL: debug
+
+# 테스트가 로컬에 떠 있는 실제 모델 서버(localhost:8000)를 호출하지 않게, 기본값은 연결이 바로 거부되는 주소로 둔다.
+# 모델 서버 응답이 필요한 테스트는 WireMock 주소로 덮어쓴다(@DynamicPropertySource).
+edgemon:
+  inference:
+    base-url: http://localhost:1
+  reprocess:
+    enabled: false

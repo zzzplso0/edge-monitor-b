@@ -26,6 +26,9 @@ jobs:
       - name: 빌드 및 테스트
         run: ./gradlew build
 
+      - name: Docker 이미지 빌드 확인
+        run: docker build -t edgemon:ci .
+
       - name: Discord 알림
         if: always()
         uses: sarisia/actions-status-discord@v1
