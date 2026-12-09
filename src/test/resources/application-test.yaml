@@ -12,3 +12,5 @@ logging:
 edgemon:
   inference:
     base-url: http://localhost:1
+  reprocess:
+    enabled: false
