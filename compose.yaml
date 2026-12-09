@@ -19,6 +19,26 @@ services:
       retries: 10
       start_period: 30s
 
+  app:
+    build: .
+    image: edgemon-app
+    container_name: edgemon-app
+    profiles: [ full ]
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      inference:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      EDGEMON_INFERENCE_BASE_URL: http://inference:8000
+    ports:
+      - "8080:8080"
+
   inference:
     build: ./inference
     image: edgemon-inference
@@ -33,6 +53,24 @@ services:
       retries: 10
       start_period: 10s
 
+  fake-device:
+    build: ./fake-device
+    image: edgemon-fake-device
+    container_name: edgemon-fake-device
+    profiles: [ full ]
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      BASE_URL: http://app:8080
+      DEVICES: dev-001:local-key-dev-001,dev-002:local-key-dev-002
+      MODE: ${FAKE_DEVICE_MODE:-normal}
+      STATE_DIR: /state
+    volumes:
+      - edgemon-fake-device-state:/state
+
 volumes:
   edgemon-mysql-data:
     name: edgemon-mysql-data
+  edgemon-fake-device-state:
+    name: edgemon-fake-device-state

@@ -13,6 +13,9 @@ spring:
   flyway:
     locations:
       - classpath:db/migration
+  datasource:
+    hikari:
+      connection-timeout: 3000
 
 resilience4j:
   circuitbreaker:
