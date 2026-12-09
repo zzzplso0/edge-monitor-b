@@ -50,7 +50,7 @@ edgemon/
 **새 코드 위치**
 - 새 수신 방식(MQTT/TCP 등)은 `ingest/`에 둔다.
 - 보안 필터, 예외 처리, 설정은 `common/`에 둔다.
-- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용).
+- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다.
 - 도메인 패키지 안은 하위 패키지(`entity/`, `repository/`)로 나누지 않고 평평하게 둔다.
 
 ### 설계 원칙
