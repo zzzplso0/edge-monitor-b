@@ -38,4 +38,6 @@ public interface ReadingRepository extends JpaRepository<Reading, Long> {
               AND r.retryCount = :currentRetryCount
     """)
     int scheduleRetry(@Param("id") Long id, @Param("currentRetryCount") int currentRetryCount, @Param("nextRetryAt") Instant nextRetryAt);
+
+    long countByStatus(ReadingStatus status);
 }

@@ -6,7 +6,8 @@ import com.edgemon.edgemon.inference.InferenceProperties;
 import com.edgemon.edgemon.inference.InferenceService;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
-import lombok.RequiredArgsConstructor;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,7 +16,6 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 
 @Slf4j
-@RequiredArgsConstructor
 @Service
 public class DeviceIngestService {
 
@@ -26,7 +26,27 @@ public class DeviceIngestService {
     private final InferenceProperties inferenceProperties;
     private final InferenceService inferenceService;
 
+    private final Counter receivedCounter;
+    private final Counter duplicateCounter;
+
+    public DeviceIngestService(DeviceRepository deviceRepository, ReadingRepository readingRepository,
+                               InferenceProperties inferenceProperties, InferenceService inferenceService,
+                               MeterRegistry meterRegistry)
+    {
+        this.deviceRepository = deviceRepository;
+        this.readingRepository = readingRepository;
+        this.inferenceProperties = inferenceProperties;
+        this.inferenceService = inferenceService;
+        this.receivedCounter = Counter.builder("readings.received")
+                .description("Readings accepted by the ingest API, including duplicates")
+                .register(meterRegistry);
+        this.duplicateCounter = Counter.builder("readings.duplicate")
+                .description("Readings ignored because (device, seq) was already stored")
+                .register(meterRegistry);
+    }
+
     public boolean ingest(Long deviceId, ReadingRequest readingRequest) {
+        receivedCounter.increment();
         Instant now = Instant.now();
         deviceRepository.updateLastSeenAt(deviceId, now);
 
@@ -38,6 +58,7 @@ public class DeviceIngestService {
             readingRepository.save(reading);
         } catch (DataIntegrityViolationException e) {
             if (isDuplicateReading(e)) {
+                duplicateCounter.increment();
                 log.debug("Duplicate reading ignored: deviceId={}, seq={}", deviceId, reading.getSeq());
                 return true;
             }
