@@ -16,6 +16,9 @@ FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device
 docker compose stop inference
 docker compose start inference
 
+# 재현 3) 이상 값: 약 5% 확률로 튀는 진동 값을 섞어 보내고, 이상 판정마다 tb_alerts에 ANOMALY 알림이 쌓인다
+FAKE_DEVICE_MODE=anomaly docker compose --profile full up -d fake-device
+
 # 종료: 데이터는 볼륨에 남는다
 docker compose --profile full down
 ```
