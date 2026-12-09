@@ -16,13 +16,16 @@
 
 ## 2. 빌드·테스트·실행 명령
 ```bash
-docker compose up -d mysql          # 로컬 개발: DB만 실행
-./gradlew bootRun                   # 백엔드 실행
-./gradlew test                      # 테스트
-docker compose up -d                # 전체 실행
-docker compose stop inference       # 모델 서버 장애 재현
-docker compose start inference      # 복구 → PENDING 재처리 확인
+docker compose up -d mysql                                               # 로컬 개발: DB만 실행
+./gradlew bootRun                                                        # 백엔드 실행 (mysql, inference 자동 시작)
+./gradlew test                                                           # 테스트
+docker compose --profile full up -d --build                              # 전체 실행 (app, fake-device 포함)
+FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device   # fake-device를 flaky 모드로 교체
+docker compose stop inference                                            # 모델 서버 장애 재현
+docker compose start inference                                           # 복구 → PENDING 재처리 확인
 ```
+- `app`, `fake-device`는 compose 프로필 `full`에만 속한다. `bootRun`(Spring Boot Docker Compose 연동)은 프로필 없는 서비스(mysql, inference)만 올리므로 로컬 앱과 포트가 겹치지 않는다.
+- fake-device의 seq 파일은 볼륨 `edgemon-fake-device-state`에 저장된다. DB 볼륨은 두고 이 볼륨만 지우면 seq가 1부터 다시 시작해 새 데이터가 중복으로 버려진다.
 
 ## 3. 구조와 새 코드 위치
 모노레포 구조. 백엔드는 저장소 루트의 Gradle 프로젝트이고, 나머지 모듈은 최상위 폴더로 둔다.
