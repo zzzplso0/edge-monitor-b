@@ -1,5 +1,8 @@
 package com.edgemon.edgemon.inference;
 
+import com.edgemon.edgemon.alert.Alert;
+import com.edgemon.edgemon.alert.AlertRepository;
+import com.edgemon.edgemon.alert.AlertType;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import com.edgemon.edgemon.reading.ReadingStatus;
@@ -15,6 +18,7 @@ public class PredictionRecorder {
 
     private final ReadingRepository readingRepository;
     private final PredictionRepository predictionRepository;
+    private final AlertRepository alertRepository;
 
     @Transactional
     public boolean record(Long readingId, InferenceResponse inferenceResponse) {
@@ -25,10 +29,17 @@ public class PredictionRecorder {
             return false;
         }
 
-        Reading reading = readingRepository.getReferenceById(readingId);
+        Reading reading = readingRepository.findById(readingId).orElseThrow();
 
         predictionRepository.save(new Prediction(
                 inferenceResponse.isAnomaly(), inferenceResponse.score(), inferenceResponse.modelVersion(), reading));
+
+        if (inferenceResponse.isAnomaly()) {
+            String message = "Anomaly detected: readingId=%d, seq=%d, score=%s"
+                    .formatted(readingId, reading.getSeq(), inferenceResponse.score());
+
+            alertRepository.save(new Alert(AlertType.ANOMALY, message, reading.getDevice(), reading));
+        }
 
         return true;
     }

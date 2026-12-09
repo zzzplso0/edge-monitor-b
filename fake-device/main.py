@@ -16,6 +16,11 @@ VIBRATION_MEAN, VIBRATION_STD = 1.0, 0.2 # mm/s
 CURRENT_MEAN, CURRENT_STD = 4.0, 0.3     # A
 FLAKY_FAILURE_RATE = 0.2
 
+# 모델은 진동 약 2.0 mm/s부터 이상으로 판정. 경계(2.0)보다 넉넉히 큰 값을 써서,
+# 전류가 정상 범위(2.5~5.5 A) 어디에 있든 항상 이상으로 판정되게 함.
+ANOMALY_RATE = 0.05
+ANOMALY_VIBRATION_RANGE = (2.5, 4.0) # mm/s
+
 # 재시작해도 seq가 겹치지 않게.
 # seq를 발급할 때마다 바로 파일에 씀. 보내고 나서 쓰면, 보낸 직후 프로그램이 죽었을 때 재시작 후 같은 seq를 다른 측정값에 붙임.
 class SeqStore:
@@ -41,12 +46,19 @@ class Device:
 
     # 측정값 생성.
     def new_reading(self) -> dict:
-        return {
+        reading = {
             "seq": self.seq.next(),
             "measuredAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "vibration": round(max(0.0, random.gauss(VIBRATION_MEAN, VIBRATION_STD)), 3),
             "current": round(max(0.0, random.gauss(CURRENT_MEAN, CURRENT_STD)), 3),
         }
+
+        # anomaly 모드: 가끔 진동만 튀게 해서 이상 판정 → 알림 흐름을 확인.
+        if self.mode == "anomaly" and random.random() < ANOMALY_RATE:
+            reading["vibration"] = round(random.uniform(*ANOMALY_VIBRATION_RANGE), 3)
+            log.info("[%s] seq=%d anomaly injected: vibration=%s", self.code, reading["seq"], reading["vibration"])
+
+        return reading
 
     # 버퍼가 가득 차면 오래된 것부터 버림.
     def enqueue(self, reading: dict) -> None:
@@ -105,7 +117,7 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description="edgemon fake device")
     parser.add_argument("--base-url", default=os.getenv("BASE_URL", "http://localhost:8080"))
     parser.add_argument("--devices", default=os.getenv("DEVICES", "dev-001:local-key-dev-001"))
-    parser.add_argument("--mode", choices=["normal", "flaky"], default=os.getenv("MODE", "normal"))
+    parser.add_argument("--mode", choices=["normal", "anomaly", "flaky"], default=os.getenv("MODE", "normal"))
     parser.add_argument("--interval", type=float, default=float(os.getenv("INTERVAL", "1.0")))
     parser.add_argument("--buffer-size", type=int, default=int(os.getenv("BUFFER_SIZE", "300")))
     parser.add_argument("--state-dir", type=Path, default=Path(os.getenv("STATE_DIR", ".state")))
