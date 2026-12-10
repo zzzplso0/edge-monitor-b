@@ -19,3 +19,6 @@ edgemon:
   admin:
     username: test-admin
     password: test-admin-password
+  # 테스트 전용 서명 키(운영 키 아님). 32바이트를 Base64로 인코딩한 값
+  jwt:
+    secret: meghj9alhuY23baUwI5NZ/nACvB7ec6KZxf3czfEhgM=
