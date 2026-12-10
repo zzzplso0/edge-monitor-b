@@ -31,6 +31,7 @@ public class AdminDeviceController {
     @ResponseStatus(HttpStatus.CREATED)
     public RegisterDeviceResponse register(@Valid @RequestBody RegisterDeviceRequest request) {
         String apiKey = deviceRegistrationService.register(request.deviceCode());
+
         return new RegisterDeviceResponse(request.deviceCode(), apiKey);
     }
 
@@ -52,6 +53,5 @@ public class AdminDeviceController {
     // 도메인 예외를 HTTP 상태로 바꾸는 일은 웹 계층이 맡는다.
     @ExceptionHandler(DuplicateDeviceCodeException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public void handleDuplicate() {
-    }
+    public void handleDuplicate() {}
 }
