@@ -12,5 +12,6 @@ logging:
 edgemon:
   inference:
     base-url: http://localhost:1
-  reprocess:
+  # 스케줄러가 테스트 중에 저절로 돌지 않게 끔. 스케줄러 테스트는 메서드를 직접 호출한다.
+  scheduling:
     enabled: false
