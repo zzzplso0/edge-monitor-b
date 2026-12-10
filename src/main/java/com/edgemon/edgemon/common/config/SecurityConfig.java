@@ -29,6 +29,7 @@ public class SecurityConfig {
                 .requestMatchers("/ws").permitAll()
 
                 .requestMatchers(HttpMethod.POST, "/api/devices/{deviceCode}/readings").hasRole("DEVICE")
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .anyRequest().denyAll())
 
             .formLogin(AbstractHttpConfigurer::disable)
