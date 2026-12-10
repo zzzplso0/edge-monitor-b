@@ -20,6 +20,9 @@ docker compose start inference
 # 재현 3) 이상 값: 약 5% 확률로 튀는 진동 값을 섞어 보내고, 이상 판정마다 tb_alerts에 ANOMALY 알림이 쌓이고 대시보드에 바로 뜬다
 FAKE_DEVICE_MODE=anomaly docker compose --profile full up -d fake-device
 
+# 재현 4) 장비 끊김: 60초 전송 → 90초 끊김을 반복한다. 끊긴 지 약 1분 뒤 OFFLINE 알림, 재개하면 ONLINE 알림이 대시보드에 뜬다
+FAKE_DEVICE_MODE=offline docker compose --profile full up -d fake-device
+
 # 종료: 데이터는 볼륨에 남는다
 docker compose --profile full down
 ```
@@ -33,4 +36,4 @@ fake-device는 로컬 시드 장비 `dev-001`, `dev-002`로 1초마다 측정값
 | 전송 실패·재전송 | fake-device `flaky`                                                | 같은 seq 재전송은 200, `tb_readings`에는 한 건만 저장. 유실 없음                                                 | 1     |
 | 모델 서버 장애   | `normal` 실행 중 `docker compose stop inference` → 잠시 후 `start` | 장애 중에도 수신은 200, `PENDING` 누적 → 복구 후 스케줄러가 `DONE`으로 처리. 재시도 한도 초과 시 `FAILED` + 알림 | 1     |
 | 이상 값          | fake-device `anomaly`                                              | 이상 판정 → `tb_alerts` 저장 → WebSocket `/topic/alerts` 알림                                                    | 2     |
-| 장비 끊김        | fake-device `offline`                                              | 1분 무응답 후 `OFFLINE` + 알림, 재개 시 `ONLINE` 복귀                                                            | 2     |
+| 장비 끊김        | fake-device `offline`                                              | 1분 무응답 후 `OFFLINE` + 알림, 재개 시 `ONLINE` + 복귀 알림. 끊긴 동안 측정값은 버퍼에서 재전송되어 유실 없음      | 2     |
