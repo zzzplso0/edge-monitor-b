@@ -3,6 +3,7 @@ package com.edgemon.edgemon.common.config;
 import com.edgemon.edgemon.common.security.DeviceApiKeyAuthenticationFilter;
 import com.edgemon.edgemon.common.security.JwtAuthenticationFilter;
 import com.edgemon.edgemon.common.security.JwtProvider;
+import com.edgemon.edgemon.common.security.TokenBlacklist;
 import com.edgemon.edgemon.device.DeviceRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,7 +24,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    DeviceRepository deviceRepository,
-                                                   JwtProvider jwtProvider) throws Exception
+                                                   JwtProvider jwtProvider, TokenBlacklist tokenBlacklist) throws Exception
     {
         http
             .csrf(AbstractHttpConfigurer::disable)
@@ -34,8 +35,12 @@ public class SecurityConfig {
                 .requestMatchers("/ws").permitAll()
 
                 .requestMatchers(HttpMethod.POST, "/api/devices/{deviceCode}/readings").hasRole("DEVICE")
+
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/auth/logout").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/auth/refresh").permitAll()
+
                 .anyRequest().denyAll())
 
             .formLogin(AbstractHttpConfigurer::disable)
@@ -46,7 +51,7 @@ public class SecurityConfig {
                     .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 
             .addFilterBefore(new DeviceApiKeyAuthenticationFilter(deviceRepository), UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(new JwtAuthenticationFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthenticationFilter(jwtProvider, tokenBlacklist), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
