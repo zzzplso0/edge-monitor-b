@@ -15,6 +15,8 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
 
     Optional<Device> findByDeviceCode(String deviceCode);
 
+    long countByStatus(DeviceStatus deviceStatus);
+
     // 조회 없이 UPDATE 한 번으로 처리. (장비마다 1초에 한 번 호출되기 때문)
     // 영속성 컨텍스트를 거치지 않으므로, 같은 트랜잭션에서 이미 조회한 Device에는 반영되지 않음.
 
