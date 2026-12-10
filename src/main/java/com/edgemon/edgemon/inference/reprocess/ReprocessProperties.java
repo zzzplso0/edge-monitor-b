@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.inference;
+package com.edgemon.edgemon.inference.reprocess;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

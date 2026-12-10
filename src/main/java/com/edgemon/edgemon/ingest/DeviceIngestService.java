@@ -2,7 +2,7 @@ package com.edgemon.edgemon.ingest;
 
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
-import com.edgemon.edgemon.inference.InferenceProperties;
+import com.edgemon.edgemon.inference.client.InferenceProperties;
 import com.edgemon.edgemon.inference.InferenceService;
 import com.edgemon.edgemon.monitor.DeviceStatusRecorder;
 import com.edgemon.edgemon.reading.Reading;

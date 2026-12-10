@@ -1,5 +1,7 @@
-package com.edgemon.edgemon.inference;
+package com.edgemon.edgemon.inference.reprocess;
 
+import com.edgemon.edgemon.inference.InferenceOutcome;
+import com.edgemon.edgemon.inference.InferenceService;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import lombok.RequiredArgsConstructor;

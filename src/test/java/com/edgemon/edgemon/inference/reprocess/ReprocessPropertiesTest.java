@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.inference;
+package com.edgemon.edgemon.inference.reprocess;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;

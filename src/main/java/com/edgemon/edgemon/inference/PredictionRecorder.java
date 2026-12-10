@@ -2,6 +2,7 @@ package com.edgemon.edgemon.inference;
 
 import com.edgemon.edgemon.alert.AlertService;
 import com.edgemon.edgemon.alert.AlertType;
+import com.edgemon.edgemon.inference.client.InferenceResponse;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import com.edgemon.edgemon.reading.ReadingStatus;
