@@ -1,0 +1,3 @@
+ALTER TABLE tb_alerts DROP CHECK chk_alerts_type;
+ALTER TABLE tb_alerts ADD CONSTRAINT chk_alerts_type
+    CHECK (type IN ('INFERENCE_FAILED', 'ANOMALY', 'DEVICE_OFFLINE', 'DEVICE_ONLINE'));
