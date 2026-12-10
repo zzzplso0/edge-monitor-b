@@ -18,7 +18,7 @@ public class OfflineDetectionScheduler {
     private final DeviceStatusRecorder deviceStatusRecorder;
     private final OfflineProperties offlineProperties;
 
-    @Scheduled(initialDelayString = "${OfflineProperties}", fixedDelayString = "${OfflineProperties}")
+    @Scheduled(initialDelayString = "${edgemon.offline.timeout}", fixedDelayString = "${edgemon.offline.check-interval}")
     public void detect() {
         Instant threshold = Instant.now().minus(offlineProperties.timeout());
         List<Long> candidates = deviceRepository.findOfflineCandidates(threshold);
