@@ -37,7 +37,9 @@ edgemon/
 │       ├── device/      장비 등록, API Key, 상태(ONLINE/OFFLINE)
 │       ├── reading/     Reading 엔티티·Repository (ingest와 inference가 공유)
 │       ├── ingest/      DeviceIngestService, 수신 컨트롤러
-│       ├── inference/   모델 서버 클라이언트, PENDING 재처리, Prediction
+│       ├── inference/   추론 결과 저장(Prediction), 추론 흐름(InferenceService)
+│       │   ├── client/      모델 서버 클라이언트, 타임아웃·서킷브레이커 설정
+│       │   └── reprocess/   PENDING 재처리 스케줄러, FAILED 처리
 │       ├── alert/       알림 저장, WebSocket 푸시
 │       ├── monitor/     장비 상태 전환(ONLINE/OFFLINE) + 알림, 오프라인 감지 스케줄러
 │       ├── admin/       관리 API
@@ -54,8 +56,8 @@ edgemon/
 **새 코드 위치**
 - 새 수신 방식(MQTT/TCP 등)은 `ingest/`에 둔다.
 - 보안 필터, 예외 처리, 설정은 `common/`에 둔다.
-- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`, `ingest → monitor`, `monitor → device·alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다. `device/`와 `alert/`는 서로 의존하지 않는다(상태 전환에 알림이 필요하면 `monitor/`에 둔다).
-- 도메인 패키지 안은 하위 패키지(`entity/`, `repository/`)로 나누지 않고 평평하게 둔다.
+- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`, `ingest → monitor`, `monitor → device·alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다. `inference/` 안에서는 `reprocess → inference → client` 방향만 허용한다. `device/`와 `alert/`는 서로 의존하지 않는다(상태 전환에 알림이 필요하면 `monitor/`에 둔다).
+- 계층별 하위 패키지(`entity/`, `repository/`, `service/`)는 만들지 않는다. 한 패키지에 기능이 둘 이상 섞이면 기능별 하위 패키지로 나눈다(예: `inference/client`, `inference/reprocess`).
 
 ### 설계 원칙
 1. **저장이 먼저, 판단은 나중.** 수신하면 먼저 `tb_readings`에 `PENDING`으로 저장한다. 추론이 실패해도 원본은 남는다.
