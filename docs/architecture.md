@@ -103,3 +103,5 @@ POST /api/devices/dev-001/readings   (X-API-KEY, body: seq, measuredAt, vibratio
 | `readings_duplicate_total`           | Counter | 중복으로 처리된 수. received 대비 비율이 재전송 비율이다                                                |
 | `inference_latency_seconds{outcome}` | Timer   | 모델 서버 호출 시간. `success`/`failure`로 나뉜다. 실패가 500ms 근처면 타임아웃, 0 근처면 서킷 차단이다 |
 | `inference_pending_backlog`          | Gauge   | 지금 PENDING인 측정값 수. 장애 중 오르고 복구 후 0으로 내려간다                                         |
+| `alerts_total{type}`                 | Counter | 커밋된 알림 수. 유형(`ANOMALY`, `INFERENCE_FAILED`, `DEVICE_OFFLINE`, `DEVICE_ONLINE`)별로 나뉘고, 시작할 때 모두 0으로 등록된다 |
+| `devices_online`                     | Gauge   | 지금 ONLINE인 장비 수. 수집할 때마다 DB에서 센다                                                        |
