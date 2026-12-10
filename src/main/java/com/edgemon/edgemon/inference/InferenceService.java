@@ -1,5 +1,8 @@
 package com.edgemon.edgemon.inference;
 
+import com.edgemon.edgemon.inference.client.InferenceClient;
+import com.edgemon.edgemon.inference.client.InferenceException;
+import com.edgemon.edgemon.inference.client.InferenceResponse;
 import com.edgemon.edgemon.reading.Reading;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;

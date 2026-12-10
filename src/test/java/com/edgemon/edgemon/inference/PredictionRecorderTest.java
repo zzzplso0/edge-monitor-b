@@ -7,6 +7,7 @@ import com.edgemon.edgemon.alert.AlertType;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
+import com.edgemon.edgemon.inference.client.InferenceResponse;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import com.edgemon.edgemon.reading.ReadingStatus;

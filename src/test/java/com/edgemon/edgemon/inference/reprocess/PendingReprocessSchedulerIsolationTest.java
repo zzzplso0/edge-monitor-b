@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.inference;
+package com.edgemon.edgemon.inference.reprocess;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
 import com.edgemon.edgemon.alert.AlertRepository;

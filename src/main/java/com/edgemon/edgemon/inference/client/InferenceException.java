@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.inference;
+package com.edgemon.edgemon.inference.client;
 
 public class InferenceException extends RuntimeException {
 

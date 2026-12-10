@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.inference;
+package com.edgemon.edgemon.inference.client;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
 import com.github.tomakehurst.wiremock.WireMockServer;
