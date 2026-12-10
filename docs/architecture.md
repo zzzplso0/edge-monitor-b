@@ -6,12 +6,13 @@
 ## 구성 요소
 <img width="851" height="223" alt="스크린샷 2026-12-09 17 27 10" src="https://github.com/user-attachments/assets/0dabe1bf-ee09-42be-9313-3af8ef20dee5" />
 
-| 구성 요소   | 역할                                                      | 기술                                           |
-|-------------|-----------------------------------------------------------|------------------------------------------------|
-| fake-device | 장비 흉내. 1초마다 측정값 전송, 실패 시 같은 seq로 재전송 | Python, asyncio, httpx                         |
-| app         | 인증, 수신, 저장, 중복 제거, 추론 호출, PENDING 재처리    | Java 21, Spring Boot 4, JPA                    |
-| inference   | 진동·전류로 이상 여부 판정                                | Python, FastAPI, scikit-learn(IsolationForest) |
-| MySQL       | 장비, 측정값, 판정 결과, 알림 저장                        | MySQL 8.4, Flyway                              |
+| 구성 요소   | 역할                                                          | 기술                                           |
+|-------------|---------------------------------------------------------------|------------------------------------------------|
+| fake-device | 장비 흉내. 1초마다 측정값 전송, 실패 시 같은 seq로 재전송     | Python, asyncio, httpx                         |
+| app         | 인증, 수신, 저장, 중복 제거, 추론 호출, PENDING 재처리        | Java 21, Spring Boot 4, JPA                    |
+| inference   | 진동·전류로 이상 여부 판정                                    | Python, FastAPI, scikit-learn(IsolationForest) |
+| MySQL       | 장비, 측정값, 판정 결과, 알림 저장                            | MySQL 8.4, Flyway                              |
+| Redis       | 관리자 Refresh 토큰 jti, 로그아웃 블랙리스트(TTL로 자동 만료) | Redis 7.4                                      |
 
 ## 설계 원칙
 | # | 원칙                                    | 코드                                                           |
@@ -79,29 +80,31 @@ POST /api/devices/dev-001/readings   (X-API-KEY, body: seq, measuredAt, vibratio
 - ONLINE 복귀는 수신 경로 2단계에서 처리한다. 전환은 양쪽 모두 조건부 UPDATE라 동시에 일어나도 알림이 한 번만 생긴다.
 
 ## 장애 대응
-| 장애                                           | 무엇이 막아 주나                                                 | 결과                                                          | 확인                                                                      |
-|------------------------------------------------|------------------------------------------------------------------|---------------------------------------------------------------|---------------------------------------------------------------------------|
-| 모델 서버 다운·지연                            | 타임아웃 500ms, 서킷브레이커(4xx 제외), 재시도 5회 + 지수 백오프 | 장비는 200, PENDING → 복구 후 DONE. 장기 장애면 FAILED + 알림 | `InferenceClientTest`, `PendingReprocessSchedulerTest`, README 시나리오 3 |
-| 장비가 응답을 못 받음, 같은 seq 동시 요청      | 장비는 같은 seq로 재전송, 서버는 UNIQUE로 중복 제거              | 한 건만 저장, 유실 없음                                       | `DeviceIngestTest`, README 시나리오 2                                     |
-| 요청 경로와 스케줄러가 같은 측정값을 동시 처리 | 조건부 UPDATE를 INSERT보다 먼저 실행                             | 판정 결과·알림이 한 건만 저장, 데드락 없음                    | `PredictionRecorderTest`, `ReadingFailureRecorderTest`                    |
-| 백엔드 다운                                    | 장비가 버퍼(최대 300건)에 쌓았다가 재전송                        | 복구 후 순서대로 전송, 유실 없음                              | 수동 확인                                                                 |
-| DB 다운                                        | HikariCP 커넥션 타임아웃 3초                                     | 3초 안에 500 → 장비가 재전송                                  | 수동 확인                                                                 |
+| 장애                                           | 무엇이 막아 주나                                                       | 결과                                                          | 확인                                                                           |
+|------------------------------------------------|------------------------------------------------------------------------|---------------------------------------------------------------|--------------------------------------------------------------------------------|
+| 모델 서버 다운·지연                            | 타임아웃 500ms, 서킷브레이커(4xx 제외), 재시도 5회 + 지수 백오프       | 장비는 200, PENDING → 복구 후 DONE. 장기 장애면 FAILED + 알림 | `InferenceClientTest`, `PendingReprocessSchedulerTest`, README 시나리오 3      |
+| 장비가 응답을 못 받음, 같은 seq 동시 요청      | 장비는 같은 seq로 재전송, 서버는 UNIQUE로 중복 제거                    | 한 건만 저장, 유실 없음                                       | `DeviceIngestTest`, README 시나리오 2                                          |
+| 요청 경로와 스케줄러가 같은 측정값을 동시 처리 | 조건부 UPDATE를 INSERT보다 먼저 실행                                   | 판정 결과·알림이 한 건만 저장, 데드락 없음                    | `PredictionRecorderTest`, `ReadingFailureRecorderTest`                         |
+| 백엔드 다운                                    | 장비가 버퍼(최대 300건)에 쌓았다가 재전송                              | 복구 후 순서대로 전송, 유실 없음                              | 수동 확인                                                                      |
+| DB 다운                                        | HikariCP 커넥션 타임아웃 3초                                           | 3초 안에 500 → 장비가 재전송                                  | 수동 확인                                                                      |
 | 장비 끊김(네트워크·전원)                       | 마지막 수신 후 60초 지나면 OFFLINE + 알림, 다시 수신하면 ONLINE + 알림 | 장비는 버퍼에 쌓았다가 재전송해 유실 없음                     | `OfflineDetectionSchedulerTest`, `DeviceStatusRecorderTest`, README 시나리오 4 |
-| 장비 재시작                                    | 마지막 seq를 파일(컨테이너에서는 볼륨)에 저장                    | seq가 겹치지 않음                                             | 수동 확인                                                                 |
+| Redis 다운                                     | Redis 명령 타임아웃 500ms, 인증 관련 Redis 오류는 503(fail-closed)     | 관리자 기능만 503, 장비 수신은 Redis를 쓰지 않아 영향 없음    | `RedisOutageTest`, README 시나리오 5                                           |
+| 장비 재시작                                    | 마지막 seq를 파일(컨테이너에서는 볼륨)에 저장                          | seq가 겹치지 않음                                             | 수동 확인                                                                      |
 
 ### 알려진 한계
 - **백엔드를 여러 대 띄우는 경우**: 상태 전환은 조건부 UPDATE라 중복 처리는 막히지만, 스케줄러들이 같은 대상을 함께 조회해 모델 서버를 중복 호출할 수 있다. 확장할 때 `SELECT ... FOR UPDATE SKIP LOCKED`로 대상을 나누는 것을 검토한다.
 - **장비 연결이 깜빡이는 경우**: 끊김과 복귀를 반복하면 그때마다 알림이 쌓인다. 재연결 폭주 시나리오(Phase 3 k6)에서 측정한 뒤, 일정 시간 안의 반복을 묶는 방식을 검토한다.
+- **Redis 재시작 시 블랙리스트 유실**: Redis를 영속화 없이 쓰므로, 재시작하면 로그아웃한 Access가 남은 만료 시간(최대 1시간) 동안 다시 통한다([ADR 0002](decisions/0002-admin-jwt-blacklist.md)).
 - **서킷브레이커는 호출 개수 기준 창(최근 10회)이다**: 장비가 많아지면 10회가 매우 짧은 시간이 되어 일시적 오류에도 열릴 수 있다. 부하 측정 후 시간 기준 창을 검토한다.
 
 ## 관측 지표
 `/actuator/prometheus`로 내보낸다.
 
-| 지표                                 | 종류    | 의미                                                                                                    |
-|--------------------------------------|---------|---------------------------------------------------------------------------------------------------------|
-| `readings_received_total`            | Counter | 수신 API가 받은 측정값 수 (중복 포함)                                                                   |
-| `readings_duplicate_total`           | Counter | 중복으로 처리된 수. received 대비 비율이 재전송 비율이다                                                |
-| `inference_latency_seconds{outcome}` | Timer   | 모델 서버 호출 시간. `success`/`failure`로 나뉜다. 실패가 500ms 근처면 타임아웃, 0 근처면 서킷 차단이다 |
-| `inference_pending_backlog`          | Gauge   | 지금 PENDING인 측정값 수. 장애 중 오르고 복구 후 0으로 내려간다                                         |
+| 지표                                 | 종류    | 의미                                                                                                                             |
+|--------------------------------------|---------|----------------------------------------------------------------------------------------------------------------------------------|
+| `readings_received_total`            | Counter | 수신 API가 받은 측정값 수 (중복 포함)                                                                                            |
+| `readings_duplicate_total`           | Counter | 중복으로 처리된 수. received 대비 비율이 재전송 비율이다                                                                         |
+| `inference_latency_seconds{outcome}` | Timer   | 모델 서버 호출 시간. `success`/`failure`로 나뉜다. 실패가 500ms 근처면 타임아웃, 0 근처면 서킷 차단이다                          |
+| `inference_pending_backlog`          | Gauge   | 지금 PENDING인 측정값 수. 장애 중 오르고 복구 후 0으로 내려간다                                                                  |
 | `alerts_total{type}`                 | Counter | 커밋된 알림 수. 유형(`ANOMALY`, `INFERENCE_FAILED`, `DEVICE_OFFLINE`, `DEVICE_ONLINE`)별로 나뉘고, 시작할 때 모두 0으로 등록된다 |
-| `devices_online`                     | Gauge   | 지금 ONLINE인 장비 수. 수집할 때마다 DB에서 센다                                                        |
+| `devices_online`                     | Gauge   | 지금 ONLINE인 장비 수. 수집할 때마다 DB에서 센다                                                                                 |

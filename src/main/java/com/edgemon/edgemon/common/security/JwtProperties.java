@@ -7,6 +7,7 @@ import java.time.Duration;
 @ConfigurationProperties("edgemon.jwt")
 public record JwtProperties(
         String secret,
-        Duration accessTokenTtl
+        Duration accessTokenTtl,
+        Duration refreshTokenTtl
 ) {
 }

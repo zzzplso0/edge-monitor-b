@@ -43,7 +43,8 @@ edgemon/
 │       ├── alert/       알림 저장, WebSocket 푸시
 │       ├── monitor/     장비 상태 전환(ONLINE/OFFLINE) + 알림, 오프라인 감지 스케줄러
 │       ├── admin/       관리 API
-│       └── common/      보안, 예외 처리, 설정, 공통 엔티티(created_at)
+│       ├── auth/        관리자 계정, 로그인·재발급·로그아웃, Refresh 토큰 저장(Redis)
+│       └── common/      보안(장비 API Key·JWT 필터, 토큰 발급·검증, 블랙리스트), 예외 처리, 설정, 공통 엔티티(created_at)
 ├── inference/      FastAPI + scikit-learn(IsolationForest)
 ├── fake-device/    장비 시뮬레이터 (Python, asyncio + httpx)
 ├── dashboard/      정적 HTML/JS
@@ -56,7 +57,7 @@ edgemon/
 **새 코드 위치**
 - 새 수신 방식(MQTT/TCP 등)은 `ingest/`에 둔다.
 - 보안 필터, 예외 처리, 설정은 `common/`에 둔다.
-- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`, `ingest → monitor`, `monitor → device·alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다. `inference/` 안에서는 `reprocess → inference → client` 방향만 허용한다. `device/`와 `alert/`는 서로 의존하지 않는다(상태 전환에 알림이 필요하면 `monitor/`에 둔다).
+- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`, `ingest → monitor`, `monitor → device·alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다. `inference/` 안에서는 `reprocess → inference → client` 방향만 허용한다. `device/`와 `alert/`는 서로 의존하지 않는다(상태 전환에 알림이 필요하면 `monitor/`에 둔다). `auth → common/security` 방향만 허용한다(필터가 쓰는 토큰 발급·검증·블랙리스트는 `common/security`에 둔다).
 - 계층별 하위 패키지(`entity/`, `repository/`, `service/`)는 만들지 않는다. 한 패키지에 기능이 둘 이상 섞이면 기능별 하위 패키지로 나눈다(예: `inference/client`, `inference/reprocess`).
 
 ### 설계 원칙
@@ -77,11 +78,11 @@ edgemon/
 ### fake-device 모드
 장비 동작을 흉내 내는 테스트 도구. 서버의 특정 기능을 검증하는 용도이며, 코드는 작게(100~150줄) 유지한다.
 
-| 모드    | 동작                                                             | 검증 대상                                |
-|---------|------------------------------------------------------------------|------------------------------------------|
-| normal  | 정상 범위 값을 1초마다 전송                                      | 기본 수신·저장·추론 흐름                 |
-| anomaly | 가끔(약 5%) 튀는 값을 섞어 전송                                  | 이상 판정 → tb_alerts 저장 → WebSocket 알림 |
-| flaky   | 일정 확률(약 20%)로 전송 실패, 버퍼에 쌓았다가 같은 seq로 재전송 | `(device_id, seq)` 중복 제거, 유실 없음  |
+| 모드    | 동작                                                                 | 검증 대상                                         |
+|---------|----------------------------------------------------------------------|---------------------------------------------------|
+| normal  | 정상 범위 값을 1초마다 전송                                          | 기본 수신·저장·추론 흐름                          |
+| anomaly | 가끔(약 5%) 튀는 값을 섞어 전송                                      | 이상 판정 → tb_alerts 저장 → WebSocket 알림       |
+| flaky   | 일정 확률(약 20%)로 전송 실패, 버퍼에 쌓았다가 같은 seq로 재전송     | `(device_id, seq)` 중복 제거, 유실 없음           |
 | offline | 60초 전송 → 90초 끊김 반복. 끊긴 동안 버퍼에 쌓았다가 재개 시 재전송 | OFFLINE 전환·알림, 재개 시 ONLINE 복귀, 유실 없음 |
 
 - 200 응답을 받아야 전송 완료로 처리한다. 5xx·연결 실패는 재전송하고, 4xx는 버리고 로그만 남긴다.

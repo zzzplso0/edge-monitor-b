@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -25,6 +26,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtProvider jwtProvider;
+    private final TokenBlacklist tokenBlacklist;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -35,10 +37,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             try {
                 Claims claims = jwtProvider.parseAccessToken(token);
-                String username = claims.getSubject();
+
+                boolean contains = tokenBlacklist.contains(claims.getId());
+
+                if (contains) {
+                    throw new JwtException("Blacklisted access token");
+                }
+
+                AdminPrincipal principal = new AdminPrincipal(
+                        claims.getSubject(),
+                        claims.getId(),
+                        claims.getExpiration().toInstant()
+                );
 
                 UsernamePasswordAuthenticationToken authentication = UsernamePasswordAuthenticationToken.authenticated(
-                        username, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+                        principal, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
 
                 SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
                 securityContext.setAuthentication(authentication);
@@ -46,6 +59,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             } catch (JwtException | IllegalArgumentException e) {
                 log.debug("Invalid access token: {}", e.getClass().getSimpleName());
+            } catch (DataAccessException e) {
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                return;
             }
         }
 
