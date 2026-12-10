@@ -1,6 +1,7 @@
 package com.edgemon.edgemon.common.security;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
+import com.edgemon.edgemon.alert.AlertRepository;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
@@ -38,6 +39,9 @@ class DeviceApiKeyAuthenticationTest {
     private DeviceRepository deviceRepository;
 
     @Autowired
+    private AlertRepository alertRepository;
+
+    @Autowired
     private ReadingRepository readingRepository;
 
     @BeforeEach
@@ -48,6 +52,7 @@ class DeviceApiKeyAuthenticationTest {
 
     @AfterEach
     void tearDown() {
+        alertRepository.deleteAll();
         readingRepository.deleteAll();
         deviceRepository.deleteAll();
     }

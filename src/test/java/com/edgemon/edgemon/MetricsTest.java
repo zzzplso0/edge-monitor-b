@@ -1,5 +1,6 @@
 package com.edgemon.edgemon;
 
+import com.edgemon.edgemon.alert.AlertRepository;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
@@ -65,6 +66,9 @@ class MetricsTest {
     private DeviceRepository deviceRepository;
 
     @Autowired
+    private AlertRepository alertRepository;
+
+    @Autowired
     private ReadingRepository readingRepository;
 
     @Autowired
@@ -84,6 +88,7 @@ class MetricsTest {
 
     @AfterEach
     void tearDown() {
+        alertRepository.deleteAll();
         predictionRepository.deleteAll();
         readingRepository.deleteAll();
         deviceRepository.deleteAll();
