@@ -1,8 +1,5 @@
-import http from 'k6/http';
-import { check } from 'k6';
 import exec from 'k6/execution';
-
-const BASE_URL = __ENV.BASE_URL || 'http://localhost:8080';
+import { sendReading } from './lib/device.js';
 
 // 장비 그룹이 STEP_SECONDS마다 합류한다. 기본은 누적 10 → 20 → 40 → 60대. 장비당 1건/초.
 // 실행할 때 바꾸기: -e GROUPS=10,10,20,20 -e STEP_SECONDS=120 (장비 합계는 시드 1000대 이하)
@@ -43,27 +40,13 @@ export function setup() {
   return { baseSeq: Date.now() };
 }
 
-// 정상 범위 안의 값만 보낸다. 이상 판정 알림이 섞이지 않게 하려는 것.
-function around(mean, spread) {
-  return Number((mean + (Math.random() - 0.5) * spread).toFixed(3));
-}
-
 export default function (data) {
   const offset = Number(__ENV.OFFSET);
   const count = Number(__ENV.COUNT);
   const i = exec.scenario.iterationInTest; // 이 그룹에서 몇 번째 요청인지 (VU 전체에서 유일)
 
-  const no = String(offset + (i % count) + 1).padStart(4, '0'); // 그룹 안 장비를 차례로 돌아가며 선택
-  const body = {
-    seq: data.baseSeq + Math.floor(i / count), // 장비별 전송 횟수 = 1씩 증가
-    measuredAt: new Date().toISOString(),
-    vibration: around(1.0, 0.2),
-    current: around(4.0, 0.3),
-  };
-
-  const res = http.post(`${BASE_URL}/api/devices/k6-${no}/readings`, JSON.stringify(body), {
-    headers: { 'Content-Type': 'application/json', 'X-API-KEY': `k6-key-${no}` },
-    tags: { name: 'readings' }, // URL이 장비마다 달라도 지표는 하나로 묶는다.
-  });
-  check(res, { 'status is 200': (r) => r.status === 200 });
+  sendReading(
+    offset + (i % count) + 1,          // 그룹 안 장비를 차례로 돌아가며 선택
+    data.baseSeq + Math.floor(i / count), // 장비별 전송 횟수 = 1씩 증가
+  );
 }
