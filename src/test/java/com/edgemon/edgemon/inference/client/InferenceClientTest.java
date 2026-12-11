@@ -19,6 +19,15 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
@@ -147,5 +156,46 @@ class InferenceClientTest {
 
         assertThat(circuitBreaker.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
         modelServer.verify(11, postRequestedFor(urlEqualTo(PREDICT_PATH)));
+    }
+
+    // private fallback이면 Resilience4j가 공유 Method의 접근 플래그를 바꾸다 경쟁이 생긴다 (resilience4j#878).
+    @Test
+    @DisplayName("서킷이 열린 상태에서 동시에 호출해도 모두 InferenceException")
+    void givenOpenCircuit_whenPredictConcurrently_thenAllInferenceException() throws Exception {
+        circuitBreaker.transitionToForcedOpenState();
+        int threads = 32;
+        int callsPerThread = 1_000;
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        ConcurrentLinkedQueue<Throwable> unexpected = new ConcurrentLinkedQueue<>();
+        List<Future<?>> futures = new ArrayList<>();
+
+        try {
+            for (int t = 0; t < threads; t++) {
+                futures.add(executor.submit(() -> {
+                    start.await();
+                    for (int i = 0; i < callsPerThread; i++) {
+                        try {
+                            inferenceClient.predict(1.0, 4.0);
+                            unexpected.add(new AssertionError("no exception"));
+                        } catch (InferenceException expected) {
+                            // 서킷이 열려 있으면 fallback이 InferenceException을 던져야 한다.
+                        } catch (Throwable e) {
+                            unexpected.add(e);
+                        }
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(unexpected.size()).as("예상 밖 예외 예: %s", unexpected.peek()).isZero();
+        modelServer.verify(0, postRequestedFor(urlEqualTo(PREDICT_PATH)));
     }
 }

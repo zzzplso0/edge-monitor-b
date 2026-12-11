@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: edgemon
+    folder: edgemon
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards # compose에서 infra/grafana/dashboards를 여기에 마운트.

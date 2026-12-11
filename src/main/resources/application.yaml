@@ -21,6 +21,13 @@ spring:
       connect-timeout: 500ms
       timeout: 500ms
 
+server:
+  tomcat:
+    # Boot는 시작 속도와 메모리 때문에 Tomcat MBean 등록을 기본으로 끔.
+    # Boot는 시작 속도·메모리 때문에 Tomcat MBean 등록을 기본으로 끈다. 켜야 tomcat_threads_*가 나옴. (플랫폼, 가상 스레드 비교의 핵심 지표.)
+    mbeanregistry:
+      enabled: true # Tomcat 스레드 메트릭(tomcat_threads_*)을 노출. 스레드 모델 비교에 필요.
+
 resilience4j:
   circuitbreaker:
     instances:
@@ -39,6 +46,10 @@ management:
     web:
       exposure:
         include: health, prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true # 수신 API p95/p99를 계산하기 위한 히스토그램 버킷.
 
 edgemon:
   inference:
