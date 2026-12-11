@@ -1,6 +1,6 @@
 package com.edgemon.edgemon.auth;
 
-import com.edgemon.edgemon.common.security.*;
+import com.edgemon.edgemon.common.security.jwt.*;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;

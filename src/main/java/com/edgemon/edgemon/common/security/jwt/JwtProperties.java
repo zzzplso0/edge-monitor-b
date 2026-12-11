@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.common.security;
+package com.edgemon.edgemon.common.security.jwt;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

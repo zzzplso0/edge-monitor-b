@@ -1,7 +1,7 @@
 package com.edgemon.edgemon.auth;
 
-import com.edgemon.edgemon.common.security.AdminPrincipal;
-import com.edgemon.edgemon.common.security.JwtProperties;
+import com.edgemon.edgemon.common.security.jwt.AdminPrincipal;
+import com.edgemon.edgemon.common.security.jwt.JwtProperties;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;

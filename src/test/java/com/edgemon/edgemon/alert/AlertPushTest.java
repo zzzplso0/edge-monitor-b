@@ -1,8 +1,8 @@
 package com.edgemon.edgemon.alert;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
-import com.edgemon.edgemon.common.security.JwtProvider;
-import com.edgemon.edgemon.common.security.TokenBlacklist;
+import com.edgemon.edgemon.common.security.jwt.JwtProvider;
+import com.edgemon.edgemon.common.security.jwt.TokenBlacklist;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;

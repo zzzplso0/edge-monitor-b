@@ -1,6 +1,6 @@
 package com.edgemon.edgemon.inference;
 
-import com.edgemon.edgemon.common.BaseEntity;
+import com.edgemon.edgemon.common.jpa.BaseEntity;
 import com.edgemon.edgemon.reading.Reading;
 import jakarta.persistence.*;
 import lombok.AccessLevel;

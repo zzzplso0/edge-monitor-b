@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.common.security;
+package com.edgemon.edgemon.common.security.jwt;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;

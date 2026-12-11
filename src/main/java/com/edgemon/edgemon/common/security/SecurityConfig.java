@@ -1,9 +1,8 @@
-package com.edgemon.edgemon.common.config;
+package com.edgemon.edgemon.common.security;
 
-import com.edgemon.edgemon.common.security.DeviceApiKeyAuthenticationFilter;
-import com.edgemon.edgemon.common.security.JwtAuthenticationFilter;
-import com.edgemon.edgemon.common.security.JwtProvider;
-import com.edgemon.edgemon.common.security.TokenBlacklist;
+import com.edgemon.edgemon.common.security.jwt.JwtAuthenticationFilter;
+import com.edgemon.edgemon.common.security.jwt.JwtProvider;
+import com.edgemon.edgemon.common.security.jwt.TokenBlacklist;
 import com.edgemon.edgemon.device.DeviceRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
