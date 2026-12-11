@@ -6,6 +6,7 @@ import java.time.Duration;
 
 @ConfigurationProperties("edgemon.reprocess")
 public record ReprocessProperties(
+        Duration firstRetryDelay,
         Duration interval,
         int batchSize,
         int maxRetries,

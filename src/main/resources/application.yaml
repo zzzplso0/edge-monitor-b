@@ -44,11 +44,11 @@ edgemon:
   inference:
     read-timeout: 500ms
     connect-timeout: 500ms
-    first-retry-delay: 10s
     base-url: http://localhost:8000
   scheduling:
     enabled: true # 모든 @Scheduled(재처리, 오프라인 감지) on/off. 테스트에서는 끔.
   reprocess:
+    first-retry-delay: 10s # 요청 경로에서 추론에 실패한 측정값을 처음 재처리하기까지 대기 시간.
     interval: 5s    # 이전 실행이 끝나고 5초 뒤 다시 실행.
     batch-size: 100
     max-retries: 5  # 스케줄러 재시도 한도. 넘으면 FAILED + 알림.
