@@ -106,6 +106,34 @@ services:
       timeout: 3s
       retries: 10
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: edgemon-prometheus
+    profiles: [ full ]
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: edgemon-grafana
+    profiles: [ full ]
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    ports:
+      - "3001:3000" # 3000은 nginx가 사용 중.
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"  # 로컬 전용. 로그인 없이 편집 가능
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
 volumes:
   edgemon-mysql-data:
     name: edgemon-mysql-data

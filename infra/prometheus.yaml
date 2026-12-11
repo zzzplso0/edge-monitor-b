@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 5s # 기본 15s는 짧은 k6 테스트에서 너무 거침.
+
+scrape_configs:
+  - job_name: edgemon-app
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [ "app:8080" ] # compose 네트워크 안의 서비스 이름.
