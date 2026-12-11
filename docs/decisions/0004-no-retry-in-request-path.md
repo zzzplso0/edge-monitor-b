@@ -23,5 +23,5 @@ CLAUDE.md는 재시도 수단을 Spring Framework 7 기본 기능(`@Retryable`)�
 ## 결과
 - 모델 서버 장애 중에도 수신 응답 시간은 최대 타임아웃 한 번(서킷이 열리면 즉시 실패)으로 제한된다.
 - 재시도 정책(한도, 백오프)을 스케줄러 한 곳에서 관리한다.
-- 일시적 오류도 스케줄러의 첫 재처리 시점(`first-retry-delay`, 현재 10초)까지 `DONE`이 늦어진다.
+- 일시적 오류도 스케줄러의 첫 재처리 시점(`edgemon.reprocess.first-retry-delay`, 현재 10초)까지 `DONE`이 늦어진다.
 - `@Retryable`과 Resilience4j Retry 비교는 필요해질 때 다시 검토한다.
