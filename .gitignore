@@ -255,3 +255,6 @@ gradle-app.setting
 __pycache__/
 model.joblib
 fake-device/.state/
+
+### k6 ###
+infra/k6/results/
