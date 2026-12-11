@@ -47,6 +47,10 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       SPRING_DATA_REDIS_HOST: redis
+      # 스레드 모델 비교 실험용. 값을 주지 않으면 Boot 기본값(플랫폼 스레드, Tomcat 최대 200)과 같다.
+      SERVER_TOMCAT_THREADS_MAX: ${TOMCAT_THREADS_MAX:-200}
+      SPRING_THREADS_VIRTUAL_ENABLED: ${VIRTUAL_THREADS:-false}
+      JDK_JAVA_OPTIONS: ${APP_JDK_JAVA_OPTIONS:-} # 예: -Djdk.tracePinnedThreads=short (가상 스레드 고정 추적, Java 21)
     ports:
       - "8080:8080"
 
