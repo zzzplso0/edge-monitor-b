@@ -1,6 +1,8 @@
 package com.edgemon.edgemon.alert;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
+import com.edgemon.edgemon.common.security.JwtProvider;
+import com.edgemon.edgemon.common.security.TokenBlacklist;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
@@ -45,6 +47,12 @@ class AlertPushTest {
 
     private static final String ALERT_TOPIC = "/topic/alerts";
 
+    @Autowired
+    private JwtProvider jwtProvider;
+
+    @Autowired
+    private TokenBlacklist tokenBlacklist;
+
     @LocalServerPort
     private int port;
 
@@ -78,7 +86,7 @@ class AlertPushTest {
 
         stompClient = new WebSocketStompClient(new StandardWebSocketClient());
         stompClient.setMessageConverter(new JacksonJsonMessageConverter()); // 서버가 application/json으로 보냄
-        session = connect("http://localhost:" + port);
+        session = connect("http://localhost:" + port, bearer(jwtProvider.createAccessToken("test-admin").token()));
         session.subscribe(ALERT_TOPIC, new StompFrameHandler() {
             @Override
             public Type getPayloadType(StompHeaders headers) {
@@ -147,16 +155,58 @@ class AlertPushTest {
     @Test
     @DisplayName("다른 출처에서 WebSocket에 연결하면 거부된다")
     void givenForeignOrigin_whenConnect_thenRejected() {
-        assertThatThrownBy(() -> connect("http://evil.example"))
+        String token = jwtProvider.createAccessToken("test-admin").token();
+
+        assertThatThrownBy(() -> connect("http://evil.example", bearer(token)))
                 .isInstanceOf(ExecutionException.class);
     }
 
-    private StompSession connect(String origin) throws Exception {
+    // ---- STOMP CONNECT 인증 ----
+
+    @Test
+    @DisplayName("CONNECT에 토큰이 없거나 깨졌으면 연결이 거부된다")
+    void givenMissingOrInvalidToken_whenConnect_thenRejected() {
+        String origin = "http://localhost:" + port;
+
+        assertThatThrownBy(() -> connect(origin, null)).isInstanceOf(ExecutionException.class);
+        assertThatThrownBy(() -> connect(origin, "Bearer not-a-jwt")).isInstanceOf(ExecutionException.class);
+        assertThatThrownBy(() -> connect(origin, "Bearer ")).isInstanceOf(ExecutionException.class);
+    }
+
+    @Test
+    @DisplayName("Refresh 토큰으로는 WebSocket에 연결할 수 없다")
+    void givenRefreshToken_whenConnect_thenRejected() {
+        String refreshToken = jwtProvider.createRefreshToken("test-admin").token();
+
+        assertThatThrownBy(() -> connect("http://localhost:" + port, bearer(refreshToken)))
+                .isInstanceOf(ExecutionException.class);
+    }
+
+    @Test
+    @DisplayName("로그아웃(블랙리스트)한 Access 토큰으로는 WebSocket에 연결할 수 없다")
+    void givenBlacklistedToken_whenConnect_thenRejected() {
+        String token = jwtProvider.createAccessToken("test-admin").token();
+        tokenBlacklist.add(jwtProvider.parseAccessToken(token).getId(), Duration.ofMinutes(5));
+
+        assertThatThrownBy(() -> connect("http://localhost:" + port, bearer(token)))
+                .isInstanceOf(ExecutionException.class);
+    }
+
+    private StompSession connect(String origin, String authorization) throws Exception {
         WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
         headers.setOrigin(origin);
+        StompHeaders connectHeaders = new StompHeaders();
+        if (authorization != null) {
+            connectHeaders.add("Authorization", authorization);   // 브라우저처럼 CONNECT 프레임에 토큰을 싣는다
+        }
 
-        return stompClient.connectAsync("ws://localhost:" + port + "/ws", headers, new StompSessionHandlerAdapter() {})
+        return stompClient.connectAsync("ws://localhost:" + port + "/ws", headers, connectHeaders,
+                        new StompSessionHandlerAdapter() {})
                 .get(5, TimeUnit.SECONDS);
+    }
+
+    private static String bearer(String token) {
+        return "Bearer " + token;
     }
 
     // SUBSCRIBE는 비동기로 브로커에 등록된다. 등록 전에 보낸 알림을 놓치지 않게 잠시 기다린다.
