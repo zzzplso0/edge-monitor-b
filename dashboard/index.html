@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>edgemon 대시보드</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; color: #222; }
+    h1 { font-size: 1.4rem; margin: 0; }
+    h2 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; }
+    header { display: flex; align-items: center; gap: 1rem; margin-bottom: .5rem; }
+    #status { font-size: .9rem; }
+    .on { color: #1a7f37; } .off { color: #cf222e; }
+    #notice { color: #9a6700; font-size: .9rem; min-height: 1.2em; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+    th, td { border-bottom: 1px solid #ddd; padding: .4rem .6rem; text-align: left; }
+    th { background: #f6f8fa; }
+    .ANOMALY { color: #9a6700; font-weight: 600; }
+    .INFERENCE_FAILED, .DEVICE_OFFLINE, .OFFLINE { color: #cf222e; font-weight: 600; }
+    .DEVICE_ONLINE, .ONLINE { color: #1a7f37; font-weight: 600; }
+    #login-view form { display: flex; flex-direction: column; gap: .5rem; max-width: 280px; }
+    #login-error { color: #cf222e; font-size: .9rem; min-height: 1.2em; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <section id="login-view" hidden>
+    <h1>edgemon 관리자 로그인</h1>
+    <form id="login-form">
+      <input name="username" placeholder="아이디" autocomplete="username" required>
+      <input name="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+      <button type="submit">로그인</button>
+      <div id="login-error"></div>
+    </form>
+  </section>
+
+  <section id="main-view" hidden>
+    <header>
+      <h1>edgemon 대시보드</h1>
+      <span id="status" class="off">연결 중…</span>
+      <button id="logout">로그아웃</button>
+    </header>
+    <div id="notice"></div>
+
+    <h2>장비</h2>
+    <table>
+      <thead><tr><th>장비</th><th>상태</th><th>마지막 수신</th></tr></thead>
+      <tbody id="devices"></tbody>
+    </table>
+
+    <h2>알림 (최신순)</h2>
+    <table>
+      <thead><tr><th>시각</th><th>유형</th><th>장비</th><th>메시지</th></tr></thead>
+      <tbody id="alerts"></tbody>
+    </table>
+  </section>
+
+  <script>
+    // 토큰 보관 원칙: Access는 이 변수(메모리)에만 둔다. Refresh는 서버가 HttpOnly 쿠키로 주고 브라우저가 보관하므로 JS는 볼 수 없다.
+    let accessToken = null;
+    let refreshTimer = null;
+    let refreshing = null;     // 진행 중인 재발급(동시에 여러 번 부르지 않게 하나로 묶음)
+    let ws = null;
+    let loggedIn = false;
+    const seenAlertIds = new Set();
+    const MAX_ALERT_ROWS = 100;
+    const NULL = "\u0000";
+
+    const $ = id => document.getElementById(id);
+
+    // ---------- 인증 ----------
+
+    function applyTokens(body) {
+      accessToken = body.accessToken;
+      clearTimeout(refreshTimer);
+      // 만료 1분 전에 미리 재발급한다.
+      refreshTimer = setTimeout(refresh, Math.max(body.expiresIn - 60, 10) * 1000);
+    }
+
+    // 쿠키(Refresh)로 새 Access를 받는다. 성공하면 true. 여러 곳에서 동시에 불러도 요청은 한 번만 나간다.
+    function refresh() {
+      if (!refreshing) {
+        refreshing = fetch("/api/auth/refresh", { method: "POST" })
+          .then(async res => {
+            if (res.ok) { applyTokens(await res.json()); return true; }
+            if (res.status === 503) notice("서버 일시 장애. 잠시 뒤 다시 시도합니다.");
+            return false;                                   // 401: 쿠키가 없거나 만료·무효
+          })
+          .catch(() => false)
+          .finally(() => { refreshing = null; });
+      }
+      return refreshing;
+    }
+
+    // 관리 API 호출. 401이면 재발급을 한 번 시도하고 다시 부른다. 그래도 401이면 로그인 화면으로.
+    async function api(path, options = {}, retried = false) {
+      const res = await fetch(path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${accessToken}` } });
+      if (res.status === 401 && !retried) {
+        if (await refresh()) return api(path, options, true);
+        showLogin();
+        throw new Error("unauthorized");
+      }
+      if (res.status === 503) {
+        notice("서버 일시 장애(503). 토큰은 그대로 두고 잠시 뒤 다시 시도합니다.");
+        throw new Error("unavailable");
+      }
+      notice("");
+      return res;
+    }
+
+    $("login-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const form = new FormData(event.target);
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: form.get("username"), password: form.get("password") })
+      });
+      if (res.ok) {
+        applyTokens(await res.json());
+        event.target.reset();
+        showMain();
+      } else {
+        $("login-error").textContent = res.status === 503
+          ? "서버 일시 장애입니다. 잠시 뒤 다시 시도하세요."
+          : "아이디 또는 비밀번호가 올바르지 않습니다.";
+      }
+    });
+
+    $("logout").addEventListener("click", async () => {
+      try { await api("/api/auth/logout", { method: "POST" }); } catch (e) { /* 실패해도 화면에서는 로그아웃 */ }
+      showLogin();
+    });
+
+    // ---------- 화면 전환 ----------
+
+    function showLogin() {
+      loggedIn = false;
+      accessToken = null;
+      clearTimeout(refreshTimer);
+      if (ws) ws.close();
+      $("main-view").hidden = true;
+      $("login-view").hidden = false;
+      $("login-error").textContent = "";
+    }
+
+    function showMain() {
+      loggedIn = true;
+      $("login-view").hidden = true;
+      $("main-view").hidden = false;
+      loadDevices();
+      connect();
+    }
+
+    function notice(text) { $("notice").textContent = text; }
+
+    // ---------- 장비·알림 ----------
+
+    async function loadDevices() {
+      try {
+        const devices = await (await api("/api/admin/devices")).json();
+        const tbody = $("devices");
+        tbody.replaceChildren();
+        devices.forEach(device => {
+          const row = tbody.insertRow();
+          row.insertCell().textContent = device.deviceCode;
+          const status = row.insertCell();
+          status.textContent = device.status;
+          status.className = device.status;
+          row.insertCell().textContent = device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : "-";
+        });
+      } catch (e) { /* 401·503은 api()에서 처리 */ }
+    }
+
+    // 연결될 때마다 최근 알림을 채운다. 끊긴 동안 놓친 알림이 이걸로 보완된다.
+    async function loadRecentAlerts() {
+      try {
+        const page = await (await api("/api/admin/alerts?size=50")).json();
+        page.alerts.slice().reverse().forEach(addAlert);   // 오래된 것부터 넣어야 최신이 맨 위에 온다
+      } catch (e) { /* 401·503은 api()에서 처리 */ }
+    }
+
+    function addAlert(alert) {
+      if (seenAlertIds.has(alert.id)) return;              // 조회 결과와 실시간 알림이 겹치면 한 번만
+      seenAlertIds.add(alert.id);
+      const tbody = $("alerts");
+      const row = tbody.insertRow(0);
+      [new Date(alert.createdAt).toLocaleString(), alert.type, alert.deviceCode, alert.message]
+        .forEach(text => { row.insertCell().textContent = text; });   // textContent: HTML로 해석하지 않음(XSS 방지)
+      row.cells[1].className = alert.type;
+      while (tbody.rows.length > MAX_ALERT_ROWS) tbody.deleteRow(-1);
+      if (alert.type === "DEVICE_ONLINE" || alert.type === "DEVICE_OFFLINE") loadDevices();
+    }
+
+    // ---------- WebSocket(STOMP) ----------
+
+    // STOMP 프레임: "명령\n헤더:값\n...\n\n본문\0"
+    function frame(command, headers) {
+      return [command, ...Object.entries(headers).map(([k, v]) => `${k}:${v}`), "", ""].join("\n") + NULL;
+    }
+
+    function setStatus(text, connected) {
+      $("status").textContent = text;
+      $("status").className = connected ? "on" : "off";
+    }
+
+    function connect() {
+      if (!loggedIn) return;
+      const scheme = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${scheme}://${location.host}/ws`);
+      let established = false;
+      ws = socket;
+
+      // 브라우저 WebSocket은 핸드셰이크에 헤더를 못 붙이므로, CONNECT 프레임에 Access 토큰을 싣는다.
+      socket.onopen = () => socket.send(frame("CONNECT", {
+        "accept-version": "1.2", host: location.hostname, "heart-beat": "0,0", Authorization: `Bearer ${accessToken}`
+      }));
+
+      socket.onmessage = event => {
+        const data = event.data;
+        const command = data.slice(0, data.indexOf("\n"));
+        if (command === "CONNECTED") {
+          established = true;
+          setStatus("실시간 연결됨", true);
+          socket.send(frame("SUBSCRIBE", { id: "alerts", destination: "/topic/alerts" }));
+          loadRecentAlerts();
+        } else if (command === "MESSAGE") {
+          addAlert(JSON.parse(data.slice(data.indexOf("\n\n") + 2).replace(/\u0000$/, "")));
+        }
+      };
+
+      socket.onclose = async () => {
+        if (!loggedIn || ws !== socket) return;            // 로그아웃했거나 새 연결로 바뀌었으면 끝
+        setStatus("연결 끊김, 3초 뒤 재연결", false);
+        // CONNECTED를 받기 전에 끊겼다면 토큰이 거부됐을 수 있다 → 재발급을 시도하고 재연결
+        if (!established) await refresh();
+        setTimeout(connect, 3000);
+      };
+    }
+
+    // ---------- 시작 ----------
+    // 새로고침하면 메모리의 Access는 사라지지만, Refresh 쿠키가 살아 있으면 로그인 없이 들어간다.
+    refresh().then(ok => ok ? showMain() : showLogin());
+  </script>
+</body>
+</html>

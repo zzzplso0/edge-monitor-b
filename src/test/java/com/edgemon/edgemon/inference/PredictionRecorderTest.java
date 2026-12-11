@@ -1,9 +1,13 @@
 package com.edgemon.edgemon.inference;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
+import com.edgemon.edgemon.alert.Alert;
+import com.edgemon.edgemon.alert.AlertRepository;
+import com.edgemon.edgemon.alert.AlertType;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
+import com.edgemon.edgemon.inference.client.InferenceResponse;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import com.edgemon.edgemon.reading.ReadingStatus;
@@ -34,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PredictionRecorderTest {
 
     private static final InferenceResponse ANOMALY_RESPONSE = new InferenceResponse(true, 0.02, "iforest-v1");
+    private static final InferenceResponse NORMAL_RESPONSE = new InferenceResponse(false, 0.31, "iforest-v1");
 
     @Autowired
     private PredictionRecorder predictionRecorder;
@@ -47,11 +52,17 @@ class PredictionRecorderTest {
     @Autowired
     private PredictionRepository predictionRepository;
 
+    @Autowired
+    private AlertRepository alertRepository;
+
+    private Long deviceId;
+
     private Long readingId;
 
     @BeforeEach
     void setUp() {
         Device device = deviceRepository.save(new Device("recorder-device", ApiKeyHasher.hash("test-key")));
+        deviceId = device.getId();
         Instant now = Instant.now();
         Reading reading = new Reading(1L, now, 3.0, 4.0, now, Duration.ofSeconds(10), device);
         readingId = readingRepository.save(reading).getId();
@@ -59,6 +70,7 @@ class PredictionRecorderTest {
 
     @AfterEach
     void tearDown() {
+        alertRepository.deleteAll();
         predictionRepository.deleteAll();
         readingRepository.deleteAll();
         deviceRepository.deleteAll();
@@ -88,6 +100,7 @@ class PredictionRecorderTest {
 
         assertThat(recorded).isFalse();
         assertThat(predictionRepository.count()).isEqualTo(1);
+        assertThat(alertRepository.count()).isEqualTo(1);
     }
 
     @Test
@@ -99,6 +112,7 @@ class PredictionRecorderTest {
                 .isInstanceOf(RuntimeException.class);
 
         assertThat(predictionRepository.count()).isZero();
+        assertThat(alertRepository.count()).isZero();
         assertThat(statusOf(readingId)).isEqualTo(ReadingStatus.PENDING);
     }
 
@@ -131,6 +145,7 @@ class PredictionRecorderTest {
         assertThat(recorded).isEqualTo(1);
         assertThat(skipped).isEqualTo(threadCount - 1);
         assertThat(predictionRepository.count()).isEqualTo(1);
+        assertThat(alertRepository.count()).isEqualTo(1);
         assertThat(statusOf(readingId)).isEqualTo(ReadingStatus.DONE);
     }
 
@@ -141,6 +156,30 @@ class PredictionRecorderTest {
 
         assertThat(recorded).isFalse();
         assertThat(predictionRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("이상 판정이면 해당 측정값과 장비를 가리키는 ANOMALY 알림을 한 건 저장한다")
+    void givenAnomalyResponse_whenRecord_thenSavesAnomalyAlert() {
+        predictionRecorder.record(readingId, ANOMALY_RESPONSE);
+
+        List<Alert> alerts = alertRepository.findAll();
+        assertThat(alerts).hasSize(1);
+        Alert alert = alerts.getFirst();
+        assertThat(alert.getType()).isEqualTo(AlertType.ANOMALY);
+        assertThat(alert.getReading().getId()).isEqualTo(readingId);
+        assertThat(alert.getDevice().getId()).isEqualTo(deviceId);
+        assertThat(alert.getMessage()).contains("readingId=" + readingId, "seq=1");
+    }
+
+    @Test
+    @DisplayName("정상 판정이면 판정 결과만 저장하고 알림은 저장하지 않는다")
+    void givenNormalResponse_whenRecord_thenSavesPredictionWithoutAlert() {
+        boolean recorded = predictionRecorder.record(readingId, NORMAL_RESPONSE);
+
+        assertThat(recorded).isTrue();
+        assertThat(predictionRepository.count()).isEqualTo(1);
+        assertThat(alertRepository.count()).isZero();
     }
 
     private ReadingStatus statusOf(Long id) {

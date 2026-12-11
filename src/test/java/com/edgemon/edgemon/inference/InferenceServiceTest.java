@@ -1,6 +1,7 @@
 package com.edgemon.edgemon.inference;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
+import com.edgemon.edgemon.alert.AlertRepository;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
@@ -67,6 +68,9 @@ class InferenceServiceTest {
     private PredictionRepository predictionRepository;
 
     @Autowired
+    private AlertRepository alertRepository;
+
+    @Autowired
     private CircuitBreakerRegistry circuitBreakerRegistry;
 
     private Reading reading;
@@ -82,6 +86,7 @@ class InferenceServiceTest {
 
     @AfterEach
     void tearDown() {
+        alertRepository.deleteAll();
         predictionRepository.deleteAll();
         readingRepository.deleteAll();
         deviceRepository.deleteAll();

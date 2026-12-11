@@ -16,6 +16,9 @@ spring:
       lifecycle-management: start-only
       start:
         skip: never
+  config:
+    import:
+      - optional:file:.env[.properties] # bootRun에서도 .env 값을 읽음.
 
 logging:
   level:

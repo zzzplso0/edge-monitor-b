@@ -3,6 +3,7 @@ import asyncio
 import logging
 import os
 import random
+import time
 from collections import deque
 from datetime import timezone, datetime
 from pathlib import Path
@@ -15,6 +16,13 @@ log = logging.getLogger("fake-device")
 VIBRATION_MEAN, VIBRATION_STD = 1.0, 0.2 # mm/s
 CURRENT_MEAN, CURRENT_STD = 4.0, 0.3     # A
 FLAKY_FAILURE_RATE = 0.2
+
+# 모델은 진동 약 2.0 mm/s부터 이상으로 판정. 경계(2.0)보다 넉넉히 큰 값을 써서,
+# 전류가 정상 범위(2.5~5.5 A) 어디에 있든 항상 이상으로 판정되게 함.
+ANOMALY_RATE = 0.05
+ANOMALY_VIBRATION_RANGE = (2.5, 4.0) # mm/s
+# offline 모드: 60초 전송 → 90초 네트워크 끊김 반복. 서버 타임아웃(60초)보다 길게 끊겨야 OFFLINE이 된다.
+OFFLINE_SEND_SECONDS, OFFLINE_SILENT_SECONDS = 60, 90
 
 # 재시작해도 seq가 겹치지 않게.
 # seq를 발급할 때마다 바로 파일에 씀. 보내고 나서 쓰면, 보낸 직후 프로그램이 죽었을 때 재시작 후 같은 seq를 다른 측정값에 붙임.
@@ -38,15 +46,24 @@ class Device:
         self.seq = SeqStore(state_dir / f"{code}.seq")
         self.buffer: deque[dict] = deque()
         self.buffer_size = buffer_size
+        self.started = time.monotonic()
+        self.silent = False
 
     # 측정값 생성.
     def new_reading(self) -> dict:
-        return {
+        reading = {
             "seq": self.seq.next(),
             "measuredAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "vibration": round(max(0.0, random.gauss(VIBRATION_MEAN, VIBRATION_STD)), 3),
             "current": round(max(0.0, random.gauss(CURRENT_MEAN, CURRENT_STD)), 3),
         }
+
+        # anomaly 모드: 가끔 진동만 튀게 해서 이상 판정 → 알림 흐름을 확인.
+        if self.mode == "anomaly" and random.random() < ANOMALY_RATE:
+            reading["vibration"] = round(random.uniform(*ANOMALY_VIBRATION_RANGE), 3)
+            log.info("[%s] seq=%d anomaly injected: vibration=%s", self.code, reading["seq"], reading["vibration"])
+
+        return reading
 
     # 버퍼가 가득 차면 오래된 것부터 버림.
     def enqueue(self, reading: dict) -> None:
@@ -81,12 +98,21 @@ class Device:
         log.warning("[%s] seq=%d server error %d, will resend", self.code, seq, status)
         return False
 
+    # offline 모드: 끊긴 동안에도 측정은 계속해 버퍼에 쌓고, 재개하면 한꺼번에 재전송한다.
+    def is_silent(self) -> bool:
+        elapsed = (time.monotonic() - self.started) % (OFFLINE_SEND_SECONDS + OFFLINE_SILENT_SECONDS)
+        silent = self.mode == "offline" and elapsed >= OFFLINE_SEND_SECONDS
+        if silent != self.silent:
+            log.info("[%s] network %s", self.code, "down, buffering readings" if silent else f"up, resending {len(self.buffer)} buffered")
+            self.silent = silent
+        return silent
+
     # 여러 장비를 동시에.
     async def run(self, client: httpx.AsyncClient, interval: float) -> None:
         while True:
             self.enqueue(self.new_reading())
 
-            while self.buffer:
+            while self.buffer and not self.is_silent():
                 if not await self.send(client, self.buffer[0]):
                     break
                 self.buffer.popleft()
@@ -105,7 +131,7 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description="edgemon fake device")
     parser.add_argument("--base-url", default=os.getenv("BASE_URL", "http://localhost:8080"))
     parser.add_argument("--devices", default=os.getenv("DEVICES", "dev-001:local-key-dev-001"))
-    parser.add_argument("--mode", choices=["normal", "flaky"], default=os.getenv("MODE", "normal"))
+    parser.add_argument("--mode", choices=["normal", "anomaly", "flaky", "offline"], default=os.getenv("MODE", "normal"))
     parser.add_argument("--interval", type=float, default=float(os.getenv("INTERVAL", "1.0")))
     parser.add_argument("--buffer-size", type=int, default=int(os.getenv("BUFFER_SIZE", "300")))
     parser.add_argument("--state-dir", type=Path, default=Path(os.getenv("STATE_DIR", ".state")))

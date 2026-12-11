@@ -1,11 +1,16 @@
 package com.edgemon.edgemon;
 
+import com.edgemon.edgemon.alert.AlertRepository;
+import com.edgemon.edgemon.alert.AlertService;
+import com.edgemon.edgemon.alert.AlertType;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
+import com.edgemon.edgemon.device.DeviceStatus;
 import com.edgemon.edgemon.inference.PredictionRepository;
 import com.edgemon.edgemon.ingest.DeviceIngestService;
 import com.edgemon.edgemon.ingest.ReadingRequest;
+import com.edgemon.edgemon.monitor.DeviceStatusRecorder;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import com.edgemon.edgemon.reading.ReadingStatus;
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -22,6 +27,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 
@@ -65,6 +71,9 @@ class MetricsTest {
     private DeviceRepository deviceRepository;
 
     @Autowired
+    private AlertRepository alertRepository;
+
+    @Autowired
     private ReadingRepository readingRepository;
 
     @Autowired
@@ -72,6 +81,15 @@ class MetricsTest {
 
     @Autowired
     private CircuitBreakerRegistry circuitBreakerRegistry;
+
+    @Autowired
+    private AlertService alertService;
+
+    @Autowired
+    private DeviceStatusRecorder deviceStatusRecorder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private Long deviceId;
 
@@ -84,6 +102,7 @@ class MetricsTest {
 
     @AfterEach
     void tearDown() {
+        alertRepository.deleteAll();
         predictionRepository.deleteAll();
         readingRepository.deleteAll();
         deviceRepository.deleteAll();
@@ -156,6 +175,61 @@ class MetricsTest {
 
         assertThat(backlog).isEqualTo(readingRepository.countByStatus(ReadingStatus.PENDING));
         assertThat(backlog).isGreaterThanOrEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("알림 카운터는 시작할 때 모든 유형이 등록되어 있다")
+    void givenStartup_whenLookupAlertCounters_thenEveryTypeRegistered() {
+        for (AlertType type : AlertType.values()) {
+            assertThat(meterRegistry.find("alerts").tag("type", type.name()).counter()).isNotNull();
+        }
+    }
+
+    @Test
+    @DisplayName("알림이 커밋되면 해당 유형의 알림 수만 1 는다")
+    void givenCommittedAlert_whenCount_thenOnlyThatTypeIncrements() {
+        Device device = deviceRepository.findById(deviceId).orElseThrow();
+        double anomalyBefore = alertCount(AlertType.ANOMALY);
+        double offlineBefore = alertCount(AlertType.DEVICE_OFFLINE);
+
+        transactionTemplate.executeWithoutResult(status ->
+                alertService.create(AlertType.ANOMALY, "Anomaly detected", device, null));
+
+        assertThat(alertCount(AlertType.ANOMALY)).isEqualTo(anomalyBefore + 1);
+        assertThat(alertCount(AlertType.DEVICE_OFFLINE)).isEqualTo(offlineBefore);
+    }
+
+    @Test
+    @DisplayName("알림이 롤백되면 알림 수가 늘지 않는다")
+    void givenRolledBackAlert_whenCount_thenUnchanged() {
+        Device device = deviceRepository.findById(deviceId).orElseThrow();
+        double before = alertCount(AlertType.ANOMALY);
+
+        transactionTemplate.executeWithoutResult(status -> {
+            alertService.create(AlertType.ANOMALY, "Anomaly detected", device, null);
+            status.setRollbackOnly();
+        });
+
+        assertThat(alertCount(AlertType.ANOMALY)).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("온라인 장비 게이지는 지금 ONLINE인 장비 수를 보여 준다")
+    void givenDeviceComesOnline_whenReadGauge_thenEqualsOnlineCount() {
+        double before = devicesOnline();
+
+        deviceStatusRecorder.recordSeen(deviceId, Instant.now());
+
+        assertThat(devicesOnline()).isEqualTo(before + 1);
+        assertThat(devicesOnline()).isEqualTo(deviceRepository.countByStatus(DeviceStatus.ONLINE));
+    }
+
+    private double alertCount(AlertType type) {
+        return meterRegistry.get("alerts").tag("type", type.name()).counter().count();
+    }
+
+    private double devicesOnline() {
+        return meterRegistry.get("devices.online").gauge().value();
     }
 
     private double counter(String name) {

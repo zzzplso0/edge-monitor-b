@@ -1,6 +1,7 @@
 package com.edgemon.edgemon.ingest;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
+import com.edgemon.edgemon.alert.AlertRepository;
 import com.edgemon.edgemon.device.ApiKeyHasher;
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
@@ -27,6 +28,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -83,6 +85,9 @@ class DeviceIngestTest {
     private DeviceRepository deviceRepository;
 
     @Autowired
+    private AlertRepository alertRepository;
+
+    @Autowired
     private ReadingRepository readingRepository;
 
     @Autowired
@@ -93,6 +98,9 @@ class DeviceIngestTest {
 
     @Autowired
     private CircuitBreakerRegistry circuitBreakerRegistry;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private Long deviceId;
 
@@ -105,6 +113,7 @@ class DeviceIngestTest {
 
     @AfterEach
     void tearDown() {
+        alertRepository.deleteAll();
         predictionRepository.deleteAll();
         readingRepository.deleteAll();
         deviceRepository.deleteAll();
@@ -218,7 +227,7 @@ class DeviceIngestTest {
     void givenDuplicateSeq_whenPostReading_thenLastSeenAtUpdated() throws Exception {
         stubModelServerOk();
         postReading(1L).andExpect(status().isOk());
-        deviceRepository.updateLastSeenAt(deviceId, Instant.EPOCH);
+        transactionTemplate.executeWithoutResult(status -> deviceRepository.touchIfOnline(deviceId, Instant.EPOCH));
 
         postReading(1L)
                 .andExpect(status().isOk())

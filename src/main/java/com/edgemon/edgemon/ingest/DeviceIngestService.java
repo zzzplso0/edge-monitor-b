@@ -2,8 +2,9 @@ package com.edgemon.edgemon.ingest;
 
 import com.edgemon.edgemon.device.Device;
 import com.edgemon.edgemon.device.DeviceRepository;
-import com.edgemon.edgemon.inference.InferenceProperties;
 import com.edgemon.edgemon.inference.InferenceService;
+import com.edgemon.edgemon.inference.reprocess.ReprocessProperties;
+import com.edgemon.edgemon.monitor.DeviceStatusRecorder;
 import com.edgemon.edgemon.reading.Reading;
 import com.edgemon.edgemon.reading.ReadingRepository;
 import io.micrometer.core.instrument.Counter;
@@ -23,20 +24,22 @@ public class DeviceIngestService {
 
     private final DeviceRepository deviceRepository;
     private final ReadingRepository readingRepository;
-    private final InferenceProperties inferenceProperties;
+    private final ReprocessProperties reprocessProperties;
     private final InferenceService inferenceService;
+    private final DeviceStatusRecorder deviceStatusRecorder;
 
     private final Counter receivedCounter;
     private final Counter duplicateCounter;
 
     public DeviceIngestService(DeviceRepository deviceRepository, ReadingRepository readingRepository,
-                               InferenceProperties inferenceProperties, InferenceService inferenceService,
-                               MeterRegistry meterRegistry)
+                               ReprocessProperties reprocessProperties, InferenceService inferenceService,
+                               DeviceStatusRecorder deviceStatusRecorder, MeterRegistry meterRegistry)
     {
         this.deviceRepository = deviceRepository;
         this.readingRepository = readingRepository;
-        this.inferenceProperties = inferenceProperties;
+        this.reprocessProperties = reprocessProperties;
         this.inferenceService = inferenceService;
+        this.deviceStatusRecorder = deviceStatusRecorder;
         this.receivedCounter = Counter.builder("readings.received")
                 .description("Readings accepted by the ingest API, including duplicates")
                 .register(meterRegistry);
@@ -48,11 +51,11 @@ public class DeviceIngestService {
     public boolean ingest(Long deviceId, ReadingRequest readingRequest) {
         receivedCounter.increment();
         Instant now = Instant.now();
-        deviceRepository.updateLastSeenAt(deviceId, now);
+        deviceStatusRecorder.recordSeen(deviceId, now);
 
         Device device = deviceRepository.getReferenceById(deviceId);
         Reading reading = new Reading(readingRequest.seq(), readingRequest.measuredAt(), readingRequest.vibration(),
-                readingRequest.current(), now, inferenceProperties.firstRetryDelay(), device);
+                readingRequest.current(), now, reprocessProperties.firstRetryDelay(), device);
 
         try {
             readingRepository.save(reading);

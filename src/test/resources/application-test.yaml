@@ -12,5 +12,13 @@ logging:
 edgemon:
   inference:
     base-url: http://localhost:1
-  reprocess:
+  # 스케줄러가 테스트 중에 저절로 돌지 않게 끔. 스케줄러 테스트는 메서드를 직접 호출한다.
+  scheduling:
     enabled: false
+  # 시작할 때 AdminInitializer가 만드는 테스트용 관리자
+  admin:
+    username: test-admin
+    password: test-admin-password
+  # 테스트 전용 서명 키(운영 키 아님). 32바이트를 Base64로 인코딩한 값
+  jwt:
+    secret: meghj9alhuY23baUwI5NZ/nACvB7ec6KZxf3czfEhgM=

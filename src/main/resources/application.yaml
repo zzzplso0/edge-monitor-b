@@ -16,6 +16,10 @@ spring:
   datasource:
     hikari:
       connection-timeout: 3000
+  data:
+    redis:
+      connect-timeout: 500ms
+      timeout: 500ms
 
 resilience4j:
   circuitbreaker:
@@ -40,12 +44,23 @@ edgemon:
   inference:
     read-timeout: 500ms
     connect-timeout: 500ms
-    first-retry-delay: 10s
     base-url: http://localhost:8000
+  scheduling:
+    enabled: true # 모든 @Scheduled(재처리, 오프라인 감지) on/off. 테스트에서는 끔.
   reprocess:
-    enabled: true
+    first-retry-delay: 10s # 요청 경로에서 추론에 실패한 측정값을 처음 재처리하기까지 대기 시간.
     interval: 5s    # 이전 실행이 끝나고 5초 뒤 다시 실행.
     batch-size: 100
     max-retries: 5  # 스케줄러 재시도 한도. 넘으면 FAILED + 알림.
     base-delay: 10s # 첫 실패 후 대기 시간. 이후 2배씩.
     max-delay: 5m   # 대기 시간 상한.
+  offline:
+    timeout: 60s        # 마지막 수신 후 이 시간이 지나면 OFFLINE. 서버 시작 후 첫 검사도 이만큼 늦춤.
+    check-interval: 10s # 이전 검사가 끝나고 10초 뒤 다시 검사.
+  admin:
+    username: ${ADMIN_USERNAME:}
+    password: ${ADMIN_PASSWORD:}
+  jwt:
+    secret: ${JWT_SECRET}
+    access-token-ttl: 1h
+    refresh-token-ttl: 1d
