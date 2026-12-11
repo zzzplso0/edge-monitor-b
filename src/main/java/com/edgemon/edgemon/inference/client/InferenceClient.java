@@ -20,7 +20,8 @@ public class InferenceClient {
                 .body(InferenceResponse.class);
     }
 
-    private InferenceResponse fallback(double vibration, double current, Throwable cause) {
+    // public: private이면 동시 호출에서 IllegalAccessException.
+    public InferenceResponse fallback(double vibration, double current, Throwable cause) {
         throw new InferenceException("Inference call failed", cause);
     }
 }
