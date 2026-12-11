@@ -9,7 +9,7 @@ openssl rand -base64 32   # 출력값을 JWT_SECRET에 넣는다
 # 전체 실행: MySQL, Redis, 모델 서버, 백엔드, fake-device(normal), 대시보드
 docker compose --profile full up -d --build
 docker compose logs -f fake-device
-# 실시간 알림 대시보드: http://localhost:3000
+# 대시보드: http://localhost:3000 (.env의 관리자 계정으로 로그인. 장비 상태, 최근 알림, 실시간 알림)
 
 # 재현 1) 전송 실패·재전송: fake-device를 flaky 모드로 교체 (원래대로는 FAKE_DEVICE_MODE 없이 같은 명령)
 FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device
