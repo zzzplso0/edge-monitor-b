@@ -1,9 +1,7 @@
-import http from 'k6/http';
-import { check, sleep } from 'k6';
+import { sleep } from 'k6';
 import exec from 'k6/execution';
 import { sendReading } from './lib/device.js';
-
-const INFERENCE_URL = __ENV.INFERENCE_URL || 'http://localhost:8000';
+import { setDelay } from './lib/inference.js';
 
 // 장비 수는 고정하고 모델 서버 지연만 구간마다 바꾼다. 기본: 0 → 300 → 600 → 0ms, 구간당 2분.
 // 600ms는 추론 read-timeout(500ms)보다 길어 모든 추론이 타임아웃 → 서킷 열림 → PENDING 적체를 만든다.
@@ -42,14 +40,6 @@ export const options = {
     ...Object.fromEntries(DELAYS_MS.map((_, i) => [`http_req_duration{phase:${phaseTag(i)}}`, ['p(99)>=0']])),
   },
 };
-
-function setDelay(ms) {
-  const res = http.put(`${INFERENCE_URL}/fault/delay`, JSON.stringify({ delayMs: ms }), {
-    headers: { 'Content-Type': 'application/json' },
-    tags: { name: 'fault' },
-  });
-  check(res, { 'delay set': (r) => r.status === 200 });
-}
 
 export function setup() {
   setDelay(0); // 이전 실행이 중간에 끊겨 지연이 남아 있을 수 있다.

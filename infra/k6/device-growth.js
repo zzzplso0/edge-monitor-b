@@ -1,10 +1,13 @@
 import exec from 'k6/execution';
 import { sendReading } from './lib/device.js';
+import { setDelay } from './lib/inference.js';
 
 // 장비 그룹이 STEP_SECONDS마다 합류한다. 기본은 누적 10 → 20 → 40 → 60대. 장비당 1건/초.
 // 실행할 때 바꾸기: -e GROUPS=10,10,20,20 -e STEP_SECONDS=120 (장비 합계는 시드 1000대 이하)
 const GROUPS = (__ENV.GROUPS || '10,10,20,20').split(',').map(Number);
 const STEP_SECONDS = Number(__ENV.STEP_SECONDS || 120);
+// 모델 서버 응답 지연(ms). 주면 테스트 내내 고정하고 끝나면 0으로 되돌린다(스레드 모델 비교용).
+const INFERENCE_DELAY_MS = __ENV.INFERENCE_DELAY_MS ? Number(__ENV.INFERENCE_DELAY_MS) : null;
 
 function groupScenarios() {
   const scenarios = {};
@@ -37,7 +40,12 @@ export const options = {
 
 // 테스트 시작 시각(ms)을 seq 시작값으로 쓴다. 다시 실행해도 seq가 겹치지 않는다.
 export function setup() {
+  if (INFERENCE_DELAY_MS !== null) setDelay(INFERENCE_DELAY_MS);
   return { baseSeq: Date.now() };
+}
+
+export function teardown() {
+  if (INFERENCE_DELAY_MS !== null) setDelay(0);
 }
 
 export default function (data) {
