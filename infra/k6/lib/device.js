@@ -10,11 +10,11 @@ function around(mean, spread) {
 
 // 측정값 1건의 요청을 만든다. 장비 코드와 키는 시드 규칙(k6-0001 / k6-key-0001)을 따른다.
 // http.batch로 같은 요청을 동시에 여러 번 보낼 수 있게 요청 자체를 돌려준다.
-export function readingRequest(deviceNo, seq, tags = {}) {
+export function readingRequest(deviceNo, seq, tags = {}, measuredAt = new Date()) {
   const no = String(deviceNo).padStart(4, '0');
   const body = {
     seq,
-    measuredAt: new Date().toISOString(),
+    measuredAt: measuredAt.toISOString(),
     vibration: around(1.0, 0.2),
     current: around(4.0, 0.3),
   };
