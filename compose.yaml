@@ -55,6 +55,8 @@ services:
     image: edgemon-inference
     container_name: edgemon-inference
     restart: unless-stopped
+    environment:
+      FAULT_INJECTION_ENABLED: "true" # 로컬 전용. 부하 테스트에서 PUT /fault/delay로 응답 지연 주입
     ports:
       - "8000:8000"
     healthcheck:
@@ -142,6 +144,7 @@ services:
       - "5665:5665" # k6 웹 대시보드. compose run은 --service-ports를 붙여야 열린다.
     environment:
       BASE_URL: http://app:8080
+      INFERENCE_URL: http://inference:8000 # 모델 지연 시나리오가 /fault/delay를 호출
       K6_WEB_DASHBOARD: "true"
     volumes:
       - ./infra/k6:/scripts:ro
