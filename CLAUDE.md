@@ -7,7 +7,7 @@
 **목적은 기능 수가 아니라 불안정한 환경 대응을 보여 주는 것이다.** 장비 끊김, 중복 전송, 모델 서버 장애를 어떻게 처리했는지, 각 기술을 왜 골랐는지가 핵심이다.
 개발자는 이 프로젝트로 면접에서 설계와 코드를 직접 설명해야 한다.
 
-**현재 단계: Phase 2** (단계가 바뀌면 이 줄을 갱신한다)
+**현재 단계: Phase 3** (단계가 바뀌면 이 줄을 갱신한다)
 
 - **Phase 1 (MVP):** 수신·중복 제거, 장비 API Key 인증, 추론 연동·장애 처리, PENDING 재처리, fake-device normal·flaky 모드(3절 참고)
 - **Phase 2:** WebSocket 알림과 대시보드, 오프라인 감지, 관리 API + 관리자 JWT(Refresh 로테이션, 로그아웃 블랙리스트), fake-device anomaly·offline 모드
@@ -17,14 +17,14 @@
 ## 2. 빌드·테스트·실행 명령
 ```bash
 docker compose up -d mysql                                               # 로컬 개발: DB만 실행
-./gradlew bootRun                                                        # 백엔드 실행 (mysql, inference 자동 시작)
+./gradlew bootRun                                                        # 백엔드 실행 (mysql, inference, redis 자동 시작)
 ./gradlew test                                                           # 테스트
-docker compose --profile full up -d --build                              # 전체 실행 (app, fake-device 포함)
+docker compose --profile full up -d --build                              # 전체 실행 (app, fake-device, dashboard 포함)
 FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device   # fake-device를 flaky 모드로 교체
 docker compose stop inference                                            # 모델 서버 장애 재현
 docker compose start inference                                           # 복구 → PENDING 재처리 확인
 ```
-- `app`, `fake-device`는 compose 프로필 `full`에만 속한다. `bootRun`(Spring Boot Docker Compose 연동)은 프로필 없는 서비스(mysql, inference)만 올리므로 로컬 앱과 포트가 겹치지 않는다.
+- `app`, `fake-device`, `dashboard`는 compose 프로필 `full`에만 속한다. `bootRun`(Spring Boot Docker Compose 연동)은 프로필 없는 서비스(mysql, inference, redis)만 올리므로 로컬 앱과 포트가 겹치지 않는다.
 - fake-device의 seq 파일은 볼륨 `edgemon-fake-device-state`에 저장된다. DB 볼륨은 두고 이 볼륨만 지우면 seq가 1부터 다시 시작해 새 데이터가 중복으로 버려진다.
 
 ## 3. 구조와 새 코드 위치
@@ -52,7 +52,7 @@ edgemon/
 ├── inference/      FastAPI + scikit-learn(IsolationForest)
 ├── fake-device/    장비 시뮬레이터 (Python, asyncio + httpx)
 ├── dashboard/      정적 HTML/JS
-├── infra/          nginx.conf, prometheus.yml, grafana/, k6/
+├── infra/          nginx.conf, prometheus.yaml, grafana/, k6/
 ├── docs/           Diátaxis 기준 문서 (docs/README.md 참고)
 ├── build.gradle, Dockerfile
 └── compose.yaml
