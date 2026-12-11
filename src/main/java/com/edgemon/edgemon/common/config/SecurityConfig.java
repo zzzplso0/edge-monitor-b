@@ -32,6 +32,8 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health").permitAll()
                 .requestMatchers("/actuator/prometheus").permitAll()
                 .requestMatchers("/error").permitAll()
+
+                // HTTP 핸드셰이크 단계에서는 브라우저가 토큰을 실을 수 없음. (핸드 셰이크는 열고, 인증은 STOMP CONNECT에서 함.)
                 .requestMatchers("/ws").permitAll()
 
                 .requestMatchers(HttpMethod.POST, "/api/devices/{deviceCode}/readings").hasRole("DEVICE")
