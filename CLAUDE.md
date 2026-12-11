@@ -44,7 +44,11 @@ edgemon/
 │       ├── monitor/     장비 상태 전환(ONLINE/OFFLINE) + 알림, 오프라인 감지 스케줄러
 │       ├── admin/       관리 API
 │       ├── auth/        관리자 계정, 로그인·재발급·로그아웃, Refresh 토큰 저장(Redis)
-│       └── common/      보안(장비 API Key·JWT 필터, 토큰 발급·검증, 블랙리스트), 예외 처리, 설정, 공통 엔티티(created_at)
+│       └── common/
+│           ├── config/      스케줄링, WebSocket(STOMP) 설정
+│           ├── jpa/         공통 엔티티(BaseEntity, created_at)와 JPA Auditing 설정
+│           └── security/    SecurityConfig, 장비 API Key 필터
+│               └── jwt/     관리자 토큰 발급·검증, JWT 필터, STOMP CONNECT 인증, 블랙리스트
 ├── inference/      FastAPI + scikit-learn(IsolationForest)
 ├── fake-device/    장비 시뮬레이터 (Python, asyncio + httpx)
 ├── dashboard/      정적 HTML/JS
@@ -57,7 +61,7 @@ edgemon/
 **새 코드 위치**
 - 새 수신 방식(MQTT/TCP 등)은 `ingest/`에 둔다.
 - 보안 필터, 예외 처리, 설정은 `common/`에 둔다.
-- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`, `ingest → monitor`, `monitor → device·alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다. `inference/` 안에서는 `reprocess → inference → client` 방향만 허용한다. `device/`와 `alert/`는 서로 의존하지 않는다(상태 전환에 알림이 필요하면 `monitor/`에 둔다). `auth → common/security` 방향만 허용한다(필터가 쓰는 토큰 발급·검증·블랙리스트는 `common/security`에 둔다).
+- 패키지 의존은 한 방향으로 둔다: `ingest → inference`, `ingest·inference → reading`, `inference → alert`, `ingest → monitor`, `monitor → device·alert`. `reading/`은 `ingest/`, `inference/`를 의존하지 않는다(`device/` 참조는 허용). `alert/`는 `inference/`를 의존하지 않는다. `inference/` 안에서는 `reprocess → inference → client` 방향만 허용한다. `device/`와 `alert/`는 서로 의존하지 않는다(상태 전환에 알림이 필요하면 `monitor/`에 둔다). `auth → common/security/jwt` 방향만 허용한다(필터가 쓰는 토큰 발급·검증·블랙리스트는 `common/security/jwt`에 둔다). `common/` 안에서는 `security → security/jwt` 방향만 허용한다.
 - 계층별 하위 패키지(`entity/`, `repository/`, `service/`)는 만들지 않는다. 한 패키지에 기능이 둘 이상 섞이면 기능별 하위 패키지로 나눈다(예: `inference/client`, `inference/reprocess`).
 
 ### 설계 원칙

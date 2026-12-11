@@ -1,6 +1,6 @@
 package com.edgemon.edgemon.device;
 
-import com.edgemon.edgemon.common.BaseEntity;
+import com.edgemon.edgemon.common.jpa.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

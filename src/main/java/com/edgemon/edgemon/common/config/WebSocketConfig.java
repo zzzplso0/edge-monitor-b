@@ -1,6 +1,6 @@
 package com.edgemon.edgemon.common.config;
 
-import com.edgemon.edgemon.common.security.StompAuthChannelInterceptor;
+import com.edgemon.edgemon.common.security.jwt.StompAuthChannelInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;

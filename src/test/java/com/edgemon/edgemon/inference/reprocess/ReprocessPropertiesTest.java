@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ReprocessPropertiesTest {
 
     private final ReprocessProperties properties = new ReprocessProperties(
-            Duration.ofSeconds(5), 100, 5, Duration.ofSeconds(10), Duration.ofMinutes(5));
+            Duration.ofSeconds(10), Duration.ofSeconds(5), 100, 5, Duration.ofSeconds(10), Duration.ofMinutes(5));
 
     @ParameterizedTest(name = "실패 {0}회 → {1}초 대기")
     @DisplayName("실패할 때마다 대기 시간이 2배씩 늘어나고, 5분을 넘지 않는다")

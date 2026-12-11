@@ -8,7 +8,6 @@ import java.time.Duration;
 public record InferenceProperties(
         String baseUrl,
         Duration connectTimeout,
-        Duration readTimeout,
-        Duration firstRetryDelay
+        Duration readTimeout
 ) {
 }

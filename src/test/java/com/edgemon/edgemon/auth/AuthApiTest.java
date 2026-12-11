@@ -1,7 +1,7 @@
 package com.edgemon.edgemon.auth;
 
 import com.edgemon.edgemon.TestcontainersConfiguration;
-import com.edgemon.edgemon.common.security.JwtProperties;
+import com.edgemon.edgemon.common.security.jwt.JwtProperties;
 import com.edgemon.edgemon.device.DeviceRepository;
 import com.jayway.jsonpath.JsonPath;
 import io.jsonwebtoken.Jwts;

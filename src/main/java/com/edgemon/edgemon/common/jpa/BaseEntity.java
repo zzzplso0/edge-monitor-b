@@ -1,4 +1,4 @@
-package com.edgemon.edgemon.common;
+package com.edgemon.edgemon.common.jpa;
 
 import jakarta.persistence.*;
 import lombok.Getter;
