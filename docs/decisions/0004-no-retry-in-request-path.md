@@ -1,11 +1,8 @@
-# 0004. 요청 경로에서 재시도하지 않고 PENDING 재처리로 일원화
-- 상태: 채택
-- 날짜: 2026-12-08
-
+# 0004. 요청 경로에서 재시도하지 않고 PENDING 재처리
 ## 배경
-수신 요청 안에서 측정값을 저장한 뒤 모델 서버(FastAPI)를 동기 호출한다. 호출이 실패하면 재시도가 필요하다.
-CLAUDE.md는 재시도 수단을 Spring Framework 7 기본 기능(`@Retryable`)과 Resilience4j Retry 중에서 비교해 정하도록 남겨 두었다.
-한편 설계 원칙 3에 따라 추론에 실패한 측정값은 `PENDING`으로 남고, 스케줄러가 `next_retry_at` 기준으로 백오프하며 다시 처리한다. 즉 재시도 수단이 이미 하나 있다.
+- 수신 요청 안에서 측정값을 저장한 뒤 모델 서버(FastAPI)를 동기 호출한다. 호출이 실패하면 재시도가 필요하다.
+- 재시도 수단으로 Spring Framework 7의 `@Retryable`과 Resilience4j Retry를 검토했다.
+- 추론에 실패한 측정값은 `PENDING`으로 남고, 스케줄러가 `next_retry_at` 기준으로 백오프하며 다시 처리한다.
 
 ## 결정
 - 요청 경로(수신 → 추론 호출)에서는 재시도하지 않는다. 한 번 호출하고, 실패하면 `PENDING`으로 둔다.
@@ -24,4 +21,3 @@ CLAUDE.md는 재시도 수단을 Spring Framework 7 기본 기능(`@Retryable`)�
 - 모델 서버 장애 중에도 수신 응답 시간은 최대 타임아웃 한 번(서킷이 열리면 즉시 실패)으로 제한된다.
 - 재시도 정책(한도, 백오프)을 스케줄러 한 곳에서 관리한다.
 - 일시적 오류도 스케줄러의 첫 재처리 시점(`edgemon.reprocess.first-retry-delay`, 현재 10초)까지 `DONE`이 늦어진다.
-- `@Retryable`과 Resilience4j Retry 비교는 필요해질 때 다시 검토한다.
