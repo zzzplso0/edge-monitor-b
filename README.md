@@ -10,7 +10,9 @@
 
 - 실시간 알림: fake-device를 anomaly 모드로 바꾸면 이상 판정 알림이 대시보드에 바로 뜬다.
 
-## 구조 ([architecture.md](docs/architecture.md))
+<br/>
+
+## 🏗️ 구조 ([architecture.md](docs/architecture.md))
 <img width="1381" height="455" alt="edgemon-architecture" src="https://github.com/user-attachments/assets/0d3936bb-fa08-4433-9113-52026d1a8b44" />
 
 <img width="1844" height="697" alt="edgemon_erd" src="https://github.com/user-attachments/assets/4f94012c-3a14-486c-a3ad-811fa589f1b7" />
@@ -20,7 +22,9 @@
 3. 실패하면 `PENDING`으로 남기고, 스케줄러가 재처리한다. 한도를 넘으면 `FAILED` + 알림.
 4. 이상 판정, 장비 끊김(60초 무응답)·복귀는 알림으로 저장하고 대시보드에 바로 보낸다.
 
-## 핵심 결과 ([performance.md](docs/performance.md))
+<br/>
+
+## 📊 핵심 결과 ([performance.md](docs/performance.md))
 모든 구성요소를 Mac 한 대에서 실행한 측정이다. 절대 수치보다 동작과 비교에 의미가 있다.
 
 | 상황                    | 조건                           | 결과                                                                                |
@@ -28,12 +32,14 @@
 | 모델 서버 지연·타임아웃 | 40대, 지연 0 → 300 → 600 → 0ms | 수신 실패 0. 600ms에서는 서킷이 열려 p95 17ms, 판정은 `PENDING`으로 미뤘다가 재처리 |
 | 같은 측정값 동시 재전송 | 20대×5번 동시(초당 100건)      | 모두 200, 저장은 `(device, seq)`당 정확히 1건                                       |
 | 동시 끊김 후 재연결     | 50대, 90초 끊김                | 15,000건 실패·유실 0, 버퍼 4,500건 재전송 약 3.8초. 알림은 장비마다 한 번씩         |
-| 장비 수 증가            | 10 → 100대                     | 60대까지 p95 59~64ms. 70~80대에서 꺾임, 병목은 모델 서버(약 1.2코어)                |
+| 장비 수 증가            | 10 → 100대                     | 60대까지 p95 59\~64ms. 70\~80대에서 꺾임, 병목은 모델 서버(약 1.2코어)              |
 | 스레드 모델 비교        | 지연 300ms, Tomcat 10          | 가상 스레드 p95 3.36s → 451ms. 기본 설정에서는 효과가 없어 보류                     |
 
 부하 테스트 중 서킷이 열린 상태의 동시 호출에서 0.05%가 500으로 끝났다. Resilience4j private fallback의 경쟁 조건을 찾아 수정했다. ([troubleshooting.md](docs/troubleshooting.md))
 
-## 설계 원칙과 결정
+<br/>
+
+## 🧭 설계 원칙과 결정
 | 원칙                                    | 방법                                          |
 |-----------------------------------------|-----------------------------------------------|
 | 저장이 먼저, 판단은 나중                | `PENDING`으로 저장한 뒤 추론                  |
@@ -42,7 +48,7 @@
 | 수신 방식과 처리 로직 분리              | 모든 수신부가 `DeviceIngestService`를 호출    |
 | 모델 교체가 백엔드에 영향을 주지 않는다 | 판정 결과에 `modelVersion` 저장               |
 
-### 결정 기록(ADR)
+### 📝 결정 기록(ADR)
 - [0001 장비 API Key](docs/decisions/0001-device-api-key.md)
 - [0002 관리자 JWT + Redis 블랙리스트](docs/decisions/0002-admin-jwt-blacklist.md)
 - [0003 Resilience4j 직접 사용](docs/decisions/0003-resilience4j-direct.md)
@@ -50,14 +56,18 @@
 - [0005 오프라인 감지](docs/decisions/0005-device-offline-detection.md)
 - [0006 플랫폼 스레드 유지](docs/decisions/0006-keep-platform-threads.md)
 
-## 기술 스택
+<br/>
+
+## 🛠️ 기술 스택
 - **backend:** Java 21, Spring Boot 4, Spring Data JPA, MySQL 8.4, Flyway, Spring Security(API Key, JWT), Redis, WebSocket(STOMP), Resilience4j
 - **inference:** Python, FastAPI, scikit-learn(IsolationForest)
 - **fake-device:** Python, asyncio, httpx
 - **관측·부하:** Micrometer, Prometheus, Grafana, k6
 - **테스트:** JUnit 5, Testcontainers(MySQL), WireMock
 
-## 실행
+<br/>
+
+## 🚀 실행
 ```bash
 # 준비: DB 계정, 관리자 계정(ADMIN_USERNAME·ADMIN_PASSWORD), JWT 서명 키를 채운다.
 cp .env.example .env
@@ -93,7 +103,9 @@ docker compose start redis
 docker compose --profile full down
 ```
 
-## 장애 시나리오
+<br/>
+
+## 💥 장애 시나리오
 | 시나리오         | 재현 방법                                                          | 기대 결과                                                                                                           |
 |------------------|--------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
 | 정상 수신        | fake-device `normal`                                               | `tb_readings` 저장 → 추론 → `tb_predictions` 저장, `DONE`                                                           |
@@ -103,7 +115,9 @@ docker compose --profile full down
 | 장비 끊김        | fake-device `offline`                                              | 1분 무응답 후 `OFFLINE` + 알림, 재개 시 `ONLINE` + 복귀 알림. 끊긴 동안 측정값은 버퍼에서 재전송되어 유실 없음      |
 | Redis 장애       | `docker compose stop redis` → 잠시 후 `start`                      | 관리자 로그인·재발급·로그아웃·관리 API는 401이 아니라 503(토큰을 버리지 않게), 장비 수신은 200. 복구 후 자동 정상화 |
 
-## 부하 테스트 (k6)
+<br/>
+
+## 📈 부하 테스트 (k6)
 `full` 프로필로 전체를 띄운 뒤 실행한다. (k6 대시보드: http://localhost:5665)
 ```bash
 docker compose run --rm --service-ports k6 run /scripts/device-growth.js     # 장비 수 증가
@@ -112,7 +126,9 @@ docker compose run --rm --service-ports k6 run /scripts/duplicate-storm.js   # �
 docker compose run --rm --service-ports k6 run /scripts/reconnect-storm.js   # 장비 N대 동시 끊김 → 동시 복귀
 ```
 
-## 문서
+<br/>
+
+## 📚 문서
 | 문서                                          | 내용                                           |
 |-----------------------------------------------|------------------------------------------------|
 | [architecture.md](docs/architecture.md)       | 설계 원칙, 데이터 흐름, 장애 대응, 알려진 한계 |
