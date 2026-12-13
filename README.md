@@ -2,6 +2,31 @@
 현장 장비가 보내는 센서 데이터를 받아 저장하고, 모델 서버로 이상 여부를 판정해 실시간으로 알리는 백엔드.  
 장비가 끊기고, 같은 데이터를 여러 번 보내고, 모델 서버가 느려지거나 죽어도 데이터를 잃지 않고 수신을 멈추지 않도록 설계.
 
+<br/>
+
+## 📌 프로젝트 개요
+- **기간:** 2026.12.05 ~ 2026.12.14 (1인)
+- **목표:** 불안정한 현장 환경(장비 끊김, 중복 전송, 모델 서버 장애)에 대응하는 백엔드 설계와 그 근거를 측정하여 시연.
+
+**주요 기능**
+- 장비 측정값 수신: API Key 인증, `(device, seq)` 중복 제거
+- 이상 판정: 모델 서버(FastAPI) 동기 호출, 실패 시 `PENDING` 저장 후 재처리
+- 장애 대응: 타임아웃·서킷브레이커, 재처리 스케줄러(지수 백오프, 한도 초과 시 `FAILED` + 알림)
+- 장비 상태 감지: 60초 무응답이면 `OFFLINE`, 다시 수신하면 `ONLINE` + 알림
+- 실시간 알림: WebSocket(STOMP) 대시보드
+- 관리자 인증: JWT + Refresh 로테이션, 로그아웃 블랙리스트(Redis)
+- 관측·부하 테스트: Prometheus·Grafana, k6 시나리오 4개
+
+**기술 스택**
+- **backend:** Java 21, Spring Boot 4, Spring Data JPA, MySQL 8.4, Flyway, Spring Security(API Key, JWT), Redis, WebSocket(STOMP), Resilience4j
+- **inference:** Python, FastAPI, scikit-learn(IsolationForest)
+- **fake-device:** Python, asyncio, httpx
+- **관측·부하:** Micrometer, Prometheus, Grafana, k6
+- **테스트:** JUnit 5, Testcontainers(MySQL), WireMock
+
+<br/>
+
+## 🎬 시연
 <img width="1280" height="706" alt="장애, 복구" src="https://github.com/user-attachments/assets/f25f81ee-a545-4146-816a-1a0cf0a6e8e6" />
 
 - 장애·복구: 모델 서버를 멈추면 서킷이 열리고 PENDING이 쌓이지만 수신은 계속된다. 다시 켜면 쌓인 측정값이 자동으로 처리된다.
@@ -13,9 +38,9 @@
 <br/>
 
 ## 🏗️ 구조 ([architecture.md](docs/architecture.md))
-<img width="1381" height="455" alt="edgemon-architecture" src="https://github.com/user-attachments/assets/0d3936bb-fa08-4433-9113-52026d1a8b44" />
-
 <img width="1844" height="697" alt="edgemon_erd" src="https://github.com/user-attachments/assets/4f94012c-3a14-486c-a3ad-811fa589f1b7" />
+
+<img width="1381" height="455" alt="edgemon-architecture" src="https://github.com/user-attachments/assets/0d3936bb-fa08-4433-9113-52026d1a8b44" />
 
 1. 장비가 측정값을 보내면 인증 후 `tb_readings`에 `PENDING`으로 먼저 저장한다. 같은 `(device, seq)`는 중복으로 보고 200으로 응답한다.
 2. 같은 요청 안에서 모델 서버를 호출해 성공하면 판정 결과를 저장하고 `DONE`으로 바꾼다.
@@ -35,7 +60,7 @@
 | 장비 수 증가            | 10 → 100대                     | 60대까지 p95 59\~64ms. 70\~80대에서 꺾임, 병목은 모델 서버(약 1.2코어)              |
 | 스레드 모델 비교        | 지연 300ms, Tomcat 10          | 가상 스레드 p95 3.36s → 451ms. 기본 설정에서는 효과가 없어 보류                     |
 
-부하 테스트 중 서킷이 열린 상태의 동시 호출에서 0.05%가 500으로 끝났다. Resilience4j private fallback의 경쟁 조건을 찾아 수정했다. ([troubleshooting.md](docs/troubleshooting.md))
+부하 테스트 중 서킷이 열린 상태의 동시 호출에서 간헐적으로 500에러가 발생했다. [troubleshooting.md](docs/troubleshooting.md)에서 해결했다.
 
 <br/>
 
@@ -55,17 +80,6 @@
 - [0004 요청 경로 재시도 없이 PENDING 재처리](docs/decisions/0004-no-retry-in-request-path.md)
 - [0005 오프라인 감지](docs/decisions/0005-device-offline-detection.md)
 - [0006 플랫폼 스레드 유지](docs/decisions/0006-keep-platform-threads.md)
-
-<br/>
-
-## 🛠️ 기술 스택
-- **backend:** Java 21, Spring Boot 4, Spring Data JPA, MySQL 8.4, Flyway, Spring Security(API Key, JWT), Redis, WebSocket(STOMP), Resilience4j
-- **inference:** Python, FastAPI, scikit-learn(IsolationForest)
-- **fake-device:** Python, asyncio, httpx
-- **관측·부하:** Micrometer, Prometheus, Grafana, k6
-- **테스트:** JUnit 5, Testcontainers(MySQL), WireMock
-
-<br/>
 
 ## 🚀 실행
 ```bash
