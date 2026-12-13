@@ -1,4 +1,5 @@
-# Edge-monitor
+# Edge-monitor [![CI](https://github.com/zzzplso0/edge-monitor-b/actions/workflows/ci.yaml/badge.svg?branch=main)](https://github.com/zzzplso0/edge-monitor-b/actions/workflows/ci.yaml?query=branch%3Amain)
+
 현장 장비가 보내는 센서 데이터를 받아 저장하고, 모델 서버로 이상 여부를 판정해 실시간으로 알리는 백엔드.  
 장비가 끊기고, 같은 데이터를 여러 번 보내고, 모델 서버가 느려지거나 죽어도 데이터를 잃지 않고 수신을 멈추지 않도록 설계.
 
@@ -29,7 +30,8 @@
 ## 🎬 시연
 <img width="1280" height="706" alt="장애, 복구" src="https://github.com/user-attachments/assets/f25f81ee-a545-4146-816a-1a0cf0a6e8e6" />
 
-- 장애·복구: 모델 서버를 멈추면 서킷이 열리고 PENDING이 쌓이지만 수신은 계속된다. 다시 켜면 쌓인 측정값이 자동으로 처리된다.
+- 장애·복구: 모델 서버를 멈추면 서킷이 열리고 PENDING이 쌓이지만 수신은 계속된다.
+- 다시 켜면 쌓인 측정값이 자동으로 처리된다.
 
 <img width="1280" height="706" alt="실시간 알림" src="https://github.com/user-attachments/assets/2d3dd0d2-e685-4d77-bc85-da3dedec1349" />
 
@@ -52,13 +54,16 @@
 ## 📊 핵심 결과 ([performance.md](docs/performance.md))
 모든 구성요소를 Mac 한 대에서 실행한 측정이다. 절대 수치보다 동작과 비교에 의미가 있다.
 
-| 상황                    | 조건                           | 결과                                                                                |
-|-------------------------|--------------------------------|-------------------------------------------------------------------------------------|
-| 모델 서버 지연·타임아웃 | 40대, 지연 0 → 300 → 600 → 0ms | 수신 실패 0. 600ms에서는 서킷이 열려 p95 17ms, 판정은 `PENDING`으로 미뤘다가 재처리 |
-| 같은 측정값 동시 재전송 | 20대×5번 동시(초당 100건)      | 모두 200, 저장은 `(device, seq)`당 정확히 1건                                       |
-| 동시 끊김 후 재연결     | 50대, 90초 끊김                | 15,000건 실패·유실 0, 버퍼 4,500건 재전송 약 3.8초. 알림은 장비마다 한 번씩         |
-| 장비 수 증가            | 10 → 100대                     | 60대까지 p95 59\~64ms. 70\~80대에서 꺾임, 병목은 모델 서버(약 1.2코어)              |
-| 스레드 모델 비교        | 지연 300ms, Tomcat 10          | 가상 스레드 p95 3.36s → 451ms. 기본 설정에서는 효과가 없어 보류                     |
+- **모델 서버 지연·타임아웃** (40대, 지연 0 → 300 → 600 → 0ms)
+  - 수신 실패 0. 600ms에서는 서킷이 열려 p95 17ms, 판정은 `PENDING`으로 미뤘다가 재처리.
+- **같은 측정값 동시 재전송** (20대 × 5번 동시, 초당 100건)
+  - 모두 200, 저장은 `(device, seq)`당 정확히 1건.
+- **동시 끊김 후 재연결** (50대, 90초 끊김)
+  - 15,000건 실패·유실 0, 버퍼 4,500건 재전송 약 3.8초. 알림은 장비마다 한 번씩.
+- **장비 수 증가** (10 → 100대)
+  - 60대까지 p95 59\~64ms. 70\~80대에서 꺾임, 병목은 모델 서버(약 1.2코어)
+- **스레드 모델 비교** (지연 300ms, Tomcat 10)
+  - 가상 스레드 p95 3.36s → 451ms. 기본 설정에서는 효과가 없어 보류.
 
 부하 테스트 중 서킷이 열린 상태의 동시 호출에서 간헐적으로 500에러가 발생했다. [troubleshooting.md](docs/troubleshooting.md)에서 해결했다.
 
@@ -81,6 +86,8 @@
 - [0005 오프라인 감지](docs/decisions/0005-device-offline-detection.md)
 - [0006 플랫폼 스레드 유지](docs/decisions/0006-keep-platform-threads.md)
 
+<br/>
+
 ## 🚀 실행
 ```bash
 # 준비: DB 계정, 관리자 계정(ADMIN_USERNAME·ADMIN_PASSWORD), JWT 서명 키를 채운다.
@@ -95,39 +102,25 @@ docker compose logs -f fake-device
 # 대시보드: http://localhost:3000
 # Grafana:  http://localhost:3001
 # Prometheus: http://localhost:9090/targets
-
-# 재현 1) 전송 실패·재전송.
-FAKE_DEVICE_MODE=flaky docker compose --profile full up -d fake-device
-
-# 재현 2) 모델 서버 장애.
-docker compose stop inference
-docker compose start inference
-
-# 재현 3) 이상 값.
-FAKE_DEVICE_MODE=anomaly docker compose --profile full up -d fake-device
-
-# 재현 4) 장비 끊김.
-FAKE_DEVICE_MODE=offline docker compose --profile full up -d fake-device
-
-# 재현 5) Redis 장애.
-docker compose stop redis
-docker compose start redis
-
-# 종료.
-docker compose --profile full down
 ```
 
 <br/>
 
 ## 💥 장애 시나리오
-| 시나리오         | 재현 방법                                                          | 기대 결과                                                                                                           |
-|------------------|--------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| 정상 수신        | fake-device `normal`                                               | `tb_readings` 저장 → 추론 → `tb_predictions` 저장, `DONE`                                                           |
-| 전송 실패·재전송 | fake-device `flaky`                                                | 같은 seq 재전송은 200, `tb_readings`에는 한 건만 저장. 유실 없음                                                    |
-| 모델 서버 장애   | `normal` 실행 중 `docker compose stop inference` → 잠시 후 `start` | 장애 중에도 수신은 200, `PENDING` 누적 → 복구 후 스케줄러가 `DONE`으로 처리. 재시도 한도 초과 시 `FAILED` + 알림    |
-| 이상 값          | fake-device `anomaly`                                              | 이상 판정 → `tb_alerts` 저장 → WebSocket `/topic/alerts` 알림                                                       |
-| 장비 끊김        | fake-device `offline`                                              | 1분 무응답 후 `OFFLINE` + 알림, 재개 시 `ONLINE` + 복귀 알림. 끊긴 동안 측정값은 버퍼에서 재전송되어 유실 없음      |
-| Redis 장애       | `docker compose stop redis` → 잠시 후 `start`                      | 관리자 로그인·재발급·로그아웃·관리 API는 401이 아니라 503(토큰을 버리지 않게), 장비 수신은 200. 복구 후 자동 정상화 |
+fake-device 모드는 `FAKE_DEVICE_MODE=<모드> docker compose --profile full up -d fake-device`로 바꾼다. (default: `normal`)
+
+- **정상 수신** (`normal`)
+  - `tb_readings` 저장 → 추론 → `tb_predictions` 저장, `DONE`
+- **전송 실패·재전송** (`flaky`)
+  - 같은 seq 재전송은 200, `tb_readings`에는 한 건만 저장. 유실 없음.
+- **모델 서버 장애** (`docker compose stop inference` → 잠시 후 `start`)
+  - 장애 중에도 수신은 200, `PENDING` 누적 → 복구 후 스케줄러가 `DONE`으로 처리. 재시도 한도 초과 시 `FAILED` + 알림.
+- **이상 값** (`anomaly`)
+  - 이상 판정 → `tb_alerts` 저장 → WebSocket `/topic/alerts` 알림.
+- **장비 끊김** (`offline`)
+  - 1분 무응답 후 `OFFLINE` + 알림, 재개 시 `ONLINE` + 복귀 알림. 끊긴 동안 측정값은 버퍼에서 재전송되어 유실 없음.
+- **Redis 장애** (`docker compose stop redis` → 잠시 후 `start`)
+  - 관리자 로그인·재발급·로그아웃·관리 API는 401이 아니라 503(토큰을 버리지 않게), 장비 수신은 200. 복구 후 자동 정상화.
 
 <br/>
 
