@@ -1,5 +1,4 @@
-# docs
-[Diátaxis](https://diataxis.fr/) 기준으로 문서를 나눈다.  
+# docs ([Diátaxis](https://diataxis.fr/))
 규모가 작아 분류별 폴더 대신 파일 단위로 나눈다.  
 한 문서에 여러 분류를 섞지 않는다. 섞이면 문서를 나눈다.
 
