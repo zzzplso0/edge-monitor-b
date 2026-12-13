@@ -1,16 +1,12 @@
 # 0001. 장비 인증에 API Key 사용
-- 상태: 채택
-- 날짜: 2026-12-07
-
 ## 배경
-장비(fake-device)는 `POST /api/devices/{deviceId}/readings`로 1초마다 데이터를 보낸다. 서버는 요청이 등록된 장비에서 왔는지 확인해야 한다.
-이 인증은 fake-device와 k6 부하 테스트에서도 그대로 쓰인다.
+- 장비(fake-device)는 `POST /api/devices/{deviceCode}/readings`로 1초마다 데이터를 보낸다.
+- 서버는 요청이 등록된 장비에서 왔는지 확인해야 한다.
 
 ## 결정
 - 장비별 API Key를 `X-API-KEY` 헤더로 보낸다.
 - 장비를 등록할 때 랜덤 키를 발급하고, 평문은 발급 시 한 번만 보여 준다.
 - DB(`tb_devices.api_key_hash`)에는 SHA-256 해시만 저장한다. 요청마다 받은 키를 해시해 비교한다.
-- 키를 재발급하면 기존 키는 즉시 폐기된다.
 
 ## 검토한 대안
 **mTLS (X.509 클라이언트 인증서)**
